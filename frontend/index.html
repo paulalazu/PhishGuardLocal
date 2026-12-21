@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PhishGuard Local — Privacy-Preserving Edge Phishing Detector</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="logo-block">
+        <div class="logo-shield">🛡️</div>
+        <div>
+          <div class="logo-title">PhishGuard Local</div>
+          <div class="logo-sub">Edge SLM · RO / RU / EN</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="scanner">⚡ Live Scanner</button>
+        <button class="nav-btn" data-tab="quarantine">🗂️ Quarantine &amp; Log</button>
+        <button class="nav-btn" data-tab="benchmarks">📊 Benchmarks &amp; Science</button>
+        <button class="nav-btn" data-tab="training">🎓 Security Training</button>
+        <button class="nav-btn" data-tab="roi">💶 Economic ROI (30 pts)</button>
+      </nav>
+
+      <div class="status-panel">
+        <div class="status-row">
+          <span class="dot dot-green"></span>
+          <span>Air-Gapped Local Mode</span>
+        </div>
+        <div class="status-row">
+          <span id="ollamaDot" class="dot dot-amber"></span>
+          <span id="ollamaLabel">Checking Ollama SLM...</span>
+        </div>
+        <div class="status-meta">0 bytes sent to cloud APIs · Loopback 127.0.0.1:8765</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div>
+          <h1 id="pageTitle">Live Email Threat Scanner</h1>
+          <p id="pageSub" class="muted">Compare Heuristic Rules, Multilingual TF-IDF, and PhishGuard Hybrid locally in real time.</p>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-chip"><span id="kpiTotal">0</span><small>Scanned</small></div>
+          <div class="kpi-chip danger"><span id="kpiFlagged">0</span><small>Flagged</small></div>
+          <div class="kpi-chip warn"><span id="kpiQuarantine">0</span><small>Quarantine</small></div>
+          <div class="kpi-chip safe"><span id="kpiLatency">0 ms</span><small>Avg Latency</small></div>
+        </div>
+      </header>
+
+      <!-- TAB 1: LIVE SCANNER -->
+      <section id="tab-scanner" class="tab active">
+        <div class="card">
+          <div class="card-head">
+            <h2>1-Click Demo Samples (MoldSEF / Infomatrix Live Test)</h2>
+            <span class="badge badge-blue">RO · RU · EN</span>
+          </div>
+          <div id="sampleBar" class="sample-bar"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h2>Inspect Email Locally</h2>
+            <form id="scanForm">
+              <div class="form-row">
+                <div>
+                  <label for="inSender">Sender (From)</label>
+                  <input id="inSender" type="text" placeholder="security@ma1b-verificare.xyz" required />
+                </div>
+                <div>
+                  <label for="inReplyTo">Reply-To</label>
+                  <input id="inReplyTo" type="text" placeholder="optional@external.com" />
+                </div>
+              </div>
+              <div class="form-row-3">
+                <div>
+                  <label for="inSpf">SPF Header</label>
+                  <select id="inSpf">
+                    <option value="unknown">unknown</option>
+                    <option value="pass">pass</option>
+                    <option value="softfail">softfail</option>
+                    <option value="fail">fail</option>
+                    <option value="none">none</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="inDmarc">DMARC Header</label>
+                  <select id="inDmarc">
+                    <option value="unknown">unknown</option>
+                    <option value="pass">pass</option>
+                    <option value="fail">fail</option>
+                    <option value="none">none</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="inAttach">Attachments (comma sep.)</label>
+                  <input id="inAttach" type="text" placeholder="Factura.pdf.exe" />
+                </div>
+              </div>
+              <label for="inSubject">Subject</label>
+              <input id="inSubject" type="text" placeholder="URGENT: Confirm your account password" required />
+              <label for="inBody">Email Body</label>
+              <textarea id="inBody" rows="6" placeholder="Paste email content in Romanian, Russian, or English..." required></textarea>
+
+              <div class="form-footer">
+                <label class="toggle">
+                  <input id="inOllama" type="checkbox" />
+                  <span>Escalate to local Ollama SLM (if running)</span>
+                </label>
+                <button type="submit" class="btn btn-primary">🔍 Scan Locally</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Analysis Result &amp; Explainability</h2>
+            <div id="scanEmpty" class="empty-state">
+              Select a demo sample above or paste an email and click <strong>Scan Locally</strong> to inspect URL entropy, sender alignment, and 3-engine comparison.
+            </div>
+            <div id="scanResult" class="hidden"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: QUARANTINE & AUDIT LOG -->
+      <section id="tab-quarantine" class="tab">
+        <div class="card">
+          <div class="card-head">
+            <h2>Pending Quarantine Queue (Human-in-the-Loop Validation)</h2>
+            <button id="refreshQuarantine" class="btn btn-ghost">↻ Refresh</button>
+          </div>
+          <p class="muted small">Responsible AI policy: flagged emails remain paused for human verification before permanent deletion or release.</p>
+          <div id="quarantineList" class="table-wrap"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Anonymized Local Audit Log (SQLite)</h2>
+            <span class="badge badge-green">PII Redacted</span>
+          </div>
+          <div id="historyList" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BENCHMARKS & SCIENCE -->
+      <section id="tab-benchmarks" class="tab">
+        <div class="card">
+          <div class="card-head">
+            <h2>Experimental Evaluation — 5-Fold Stratified CV (N = 180)</h2>
+            <span class="badge badge-green">Leak-Free SPF/DMARC Neutralized</span>
+          </div>
+          <p id="benchProtocol" class="muted small"></p>
+          <div id="benchTable" class="table-wrap"></div>
+          <div class="callout info" id="ollamaStatusNote"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Classification Metrics Comparison</h3>
+            <img class="fig" src="/figures/benchmark_metrics.svg" alt="Benchmark metrics chart" />
+          </div>
+          <div class="card">
+            <h3>Language &amp; Hard Adversarial F1</h3>
+            <img class="fig" src="/figures/language_breakdown.svg" alt="Language breakdown chart" />
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Out-of-Fold Confusion Matrices (N = 180)</h3>
+          <img class="fig" src="/figures/confusion_matrices.svg" alt="Confusion matrices" />
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>Inference Latency (N = 300 Runs)</h3>
+            <img class="fig" src="/figures/latency_comparison.svg" alt="Latency comparison" />
+          </div>
+          <div class="card">
+            <h3>Air-Gapped Architecture Diagram</h3>
+            <img class="fig" src="/figures/architecture.svg" alt="Architecture diagram" />
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SECURITY TRAINING -->
+      <section id="tab-training" class="tab">
+        <div class="card">
+          <div class="card-head">
+            <h2>Employee &amp; Student Phishing Awareness Simulator</h2>
+            <div class="btn-group">
+              <select id="trainLang">
+                <option value="all">All Languages (RO/RU/EN)</option>
+                <option value="ro">Romanian</option>
+                <option value="ru">Russian</option>
+                <option value="en">English</option>
+              </select>
+              <span id="trainScore" class="badge badge-blue">Score: 0/0 (0%)</span>
+            </div>
+          </div>
+          <div id="trainingCard" class="training-box"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: ECONOMIC ROI -->
+      <section id="tab-roi" class="tab">
+        <div class="grid-2">
+          <div class="card">
+            <h2>MoldSEF Economic Benefit Calculator (30 pts)</h2>
+            <form id="roiForm">
+              <div class="form-row">
+                <div>
+                  <label for="roiSeats">Protected Users (Seats)</label>
+                  <input id="roiSeats" type="number" min="1" max="5000" value="40" />
+                </div>
+                <div>
+                  <label for="roiYears">Horizon (Years)</label>
+                  <input id="roiYears" type="number" min="1" max="10" value="3" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div>
+                  <label for="roiCloud">Cloud Gateway (€/seat/mo)</label>
+                  <input id="roiCloud" type="number" step="0.1" min="0.5" value="3.5" />
+                </div>
+                <div>
+                  <label for="roiHw">Local Mini-PC Hardware (€)</label>
+                  <input id="roiHw" type="number" min="0" value="280" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div>
+                  <label for="roiSetup">One-Time Setup Labor (€)</label>
+                  <input id="roiSetup" type="number" min="0" value="120" />
+                </div>
+                <div>
+                  <label for="roiPower">Electricity (€/year)</label>
+                  <input id="roiPower" type="number" min="0" value="35" />
+                </div>
+              </div>
+              <div class="form-footer">
+                <div class="btn-group">
+                  <button type="button" class="btn btn-ghost" data-preset="40">School (40)</button>
+                  <button type="button" class="btn btn-ghost" data-preset="100">SME (100)</button>
+                  <button type="button" class="btn btn-ghost" data-preset="250">District (250)</button>
+                </div>
+                <button type="submit" class="btn btn-primary">Recalculate ROI</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h2>Live TCO &amp; Savings Output</h2>
+            <div id="roiOutput"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>3-Year Cumulative Cost Curve (40-Seat School Reference)</h3>
+          <img class="fig" src="/figures/roi_breakeven.svg" alt="ROI break-even chart" />
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

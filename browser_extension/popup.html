@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PhishGuard Local</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="dot"></span>
+      <strong>PhishGuard Local</strong>
+    </div>
+    <span class="pill">100% OFFLINE</span>
+  </header>
+
+  <p class="subtitle">Zero cloud API calls. Analysis runs on <code>127.0.0.1:8765</code>.</p>
+
+  <label>Sender</label>
+  <input id="sender" type="text" placeholder="sender@domain.md" />
+
+  <label>Subject</label>
+  <input id="subject" type="text" placeholder="Email subject" />
+
+  <label>Body</label>
+  <textarea id="body" rows="4" placeholder="Paste or extract active webmail text..."></textarea>
+
+  <div class="btn-row">
+    <button id="extractBtn" class="secondary">Extract Page</button>
+    <button id="scanBtn" class="primary">Scan Locally</button>
+  </div>
+
+  <div id="result" class="result hidden"></div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
