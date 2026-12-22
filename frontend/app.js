@@ -1,9 +1,9 @@
 const TAB_META = {
   scanner: ["Live Email Threat Scanner", "Compare Heuristic Rules, Multilingual TF-IDF, and PhishGuard Hybrid locally in real time."],
-  quarantine: ["Quarantine & Anonymized Audit Log", "Human-in-the-loop review queue backed by local SQLite storage with PII masking."],
-  benchmarks: ["Scientific Benchmarks & Visual Annex", "5-fold stratified cross-validation across N = 180 trilingual emails with SPF/DMARC shortcut neutralization."],
+  quarantine: ["Quarantine & Local Audit Log", "Human-in-the-loop review queue backed by local SQLite storage with PII masking."],
+  benchmarks: ["Scientific Benchmarks & Visual Annex", "External archive test. The 180 synthetic messages are development data."],
   training: ["Employee & Student Security Training", "Interactive Romanian / Russian / English spear-phishing recognition trainer."],
-  roi: ["Economic Benefit & ROI Analysis (30 pts)", "Live TCO comparison against commercial per-seat cloud email security gateways."],
+  roi: ["Cost comparison", "Live TCO comparison against commercial per-seat cloud email security gateways."],
 };
 
 let samples = [];
@@ -184,7 +184,7 @@ function renderScanResult(res) {
   el.innerHTML = `
     <div class="verdict-banner ${isPhish ? "phish" : "safe"}">
       <div>
-        <div class="verdict-big">${isPhish ? "⚠ PHISHING DETECTED" : "✓ MESSAGE SAFE"}</div>
+        <div class="verdict-big">${isPhish ? "⚠ PHISHING DETECTED" : "NO ALERT · VERIFY UNEXPECTED REQUESTS"}</div>
         <div class="small muted">
           Action: <strong>${esc(res.recommended_action)}</strong> · Lang: <strong>${res.language.toUpperCase()}</strong> · Mode: <code>${esc(res.engine_mode)}</code> · ${res.latency_ms} ms
         </div>
@@ -203,7 +203,7 @@ function renderScanResult(res) {
     ${urlTable}
 
     <div class="callout">
-      <strong>Privacy Audit Preview (PII Redacted):</strong> ${esc(res.anonymized_preview)}<br/>
+      <strong>Preview with partial masking:</strong> ${esc(res.anonymized_preview)}<br/>
       <span class="small">${esc(res.privacy_guarantee)}</span>
     </div>
   `;
@@ -278,41 +278,21 @@ document.getElementById("refreshQuarantine").addEventListener("click", loadQuara
 async function loadBenchmarks() {
   const data = await api("/api/benchmark");
   document.getElementById("benchProtocol").textContent =
-    `${data.protocol} · Dataset: ${data.dataset_size} emails (${data.phishing_count} phishing, ${data.ham_count} legitimate, ${data.hard_case_count} hard cases).`;
-
-  const rows = [
-    ["A. Heuristic Rules (SpamAssassin-style)", data.models.baseline_heuristic],
-    ["B. Multilingual TF-IDF + LogReg", data.models.baseline_tfidf],
-    ["C. PhishGuard Hybrid (Proposed)", data.models.phishguard_hybrid],
-  ];
-  document.getElementById("benchTable").innerHTML = `
-    <table>
-      <thead><tr><th>Architecture</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1-Score</th><th>Hard F1</th><th>TP/FP/TN/FN</th><th>Mean / p95</th><th>Peak Mem</th></tr></thead>
-      <tbody>
-        ${rows
-          .map(([name, m]) => {
-            const ov = m.overall;
-            const cm = ov.confusion_matrix;
-            const lt = m.latency_300_runs;
-            return `<tr>
-              <td><strong>${esc(name)}</strong></td>
-              <td>${(ov.accuracy * 100).toFixed(1)}%</td>
-              <td>${(ov.precision * 100).toFixed(1)}%</td>
-              <td>${(ov.recall * 100).toFixed(1)}%</td>
-              <td><span class="badge ${ov.f1 >= 0.9 ? "badge-green" : "badge-blue"}">${(ov.f1 * 100).toFixed(1)}%</span></td>
-              <td>${(m.hard_cases.f1 * 100).toFixed(1)}%</td>
-              <td><code>${cm.tp}/${cm.fp}/${cm.tn}/${cm.fn}</code></td>
-              <td>${lt.mean.toFixed(3)} / ${lt.p95.toFixed(3)} ms</td>
-              <td>${m.peak_trace_memory_kb} KB</td>
-            </tr>`;
-          })
-          .join("")}
-      </tbody>
-    </table>`;
-
-  const slm = data.ollama_qlora_status;
-  document.getElementById("ollamaStatusNote").innerHTML =
-    `<strong>QLoRA 1B–3B SLM Status:</strong> ${esc(slm.reason)} ${esc(slm.note)}`;
+    data.protocol + ". " + data.dataset_size + " emails (" + data.phishing_count + " phishing and " + data.ham_count + " legitimate).";
+  const pct = x => (100*x).toFixed(1) + "%";
+  const ms = n => n.toLocaleString("en", {maximumFractionDigits: 3});
+  const cells = Object.values(data.models).map(m => {
+    const v = m.overall;
+    const fields = [m.name, pct(v.accuracy), pct(v.precision), pct(v.recall), pct(v.f1),
+      m.f1_ci95.map(pct).join(" – "), [v.tp,v.fp,v.tn,v.fn].join("/"), ms(m.mean_ms) + " / " + ms(m.p95_ms)];
+    return "<tr>" + fields.map(x => "<td>" + esc(x) + "</td>").join("") + "</tr>";
+  }).join("");
+  document.getElementById("benchTable").innerHTML =
+    "<table><thead><tr><th>Method</th><th>Accuracy</th><th>Precision</th><th>Recall</th><th>F1</th>" +
+    "<th>95% F1 interval</th><th>TP/FP/TN/FN</th><th>Mean / p95 (ms)</th></tr></thead><tbody>" + cells + "</tbody></table>";
+  document.getElementById("ollamaStatusNote").textContent =
+    "Archive labels and collection dates differ by source. The language chart reuses matched messages with machine translations. " +
+    "These measurements do not establish performance in a school inbox. The live SLM option adds a review flag to the hybrid.";
 }
 
 // Training Quiz
@@ -393,8 +373,8 @@ async function runRoi(ev) {
     <div class="roi-grid">
       <div class="roi-stat red"><div class="val">€${r.cloud_total_eur.toLocaleString()}</div><div class="lbl">${r.inputs.years}-yr Commercial Cloud Cost</div></div>
       <div class="roi-stat"><div class="val">€${r.local_total_eur.toLocaleString()}</div><div class="lbl">${r.inputs.years}-yr PhishGuard Local TCO</div></div>
-      <div class="roi-stat"><div class="val">€${r.direct_savings_eur.toLocaleString()} (${r.direct_savings_pct}%)</div><div class="lbl">Direct Cash Savings</div></div>
-      <div class="roi-stat"><div class="val">${r.roi_pct}% · ${r.payback_months} mo</div><div class="lbl">ROI &amp; Hardware Payback</div></div>
+      <div class="roi-stat"><div class="val">€${r.direct_savings_eur.toLocaleString()} (${r.direct_savings_pct}%)</div><div class="lbl">Modeled cost difference</div></div>
+      <div class="roi-stat"><div class="val">${r.roi_pct}% · ${r.payback_months == null ? "no payback" : r.payback_months + " mo"}</div><div class="lbl">ROI &amp; Hardware Payback</div></div>
     </div>
     <div class="table-wrap">
       <table>

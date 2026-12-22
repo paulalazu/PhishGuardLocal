@@ -22,19 +22,19 @@
         <button class="nav-btn" data-tab="quarantine">🗂️ Quarantine &amp; Log</button>
         <button class="nav-btn" data-tab="benchmarks">📊 Benchmarks &amp; Science</button>
         <button class="nav-btn" data-tab="training">🎓 Security Training</button>
-        <button class="nav-btn" data-tab="roi">💶 Economic ROI (30 pts)</button>
+        <button class="nav-btn" data-tab="roi">💶 Cost comparison</button>
       </nav>
 
       <div class="status-panel">
         <div class="status-row">
           <span class="dot dot-green"></span>
-          <span>Air-Gapped Local Mode</span>
+          <span>Local inference</span>
         </div>
         <div class="status-row">
           <span id="ollamaDot" class="dot dot-amber"></span>
           <span id="ollamaLabel">Checking Ollama SLM...</span>
         </div>
-        <div class="status-meta">0 bytes sent to cloud APIs · Loopback 127.0.0.1:8765</div>
+        <div class="status-meta">Local API · 127.0.0.1:8765</div>
       </div>
     </aside>
 
@@ -150,8 +150,8 @@
       <section id="tab-benchmarks" class="tab">
         <div class="card">
           <div class="card-head">
-            <h2>Experimental Evaluation — 5-Fold Stratified CV (N = 180)</h2>
-            <span class="badge badge-green">Leak-Free SPF/DMARC Neutralized</span>
+            <h2>External email benchmark</h2>
+            <span class="badge badge-green">SPF and DMARC neutralized</span>
           </div>
           <p id="benchProtocol" class="muted small"></p>
           <div id="benchTable" class="table-wrap"></div>
@@ -164,13 +164,13 @@
             <img class="fig" src="/figures/benchmark_metrics.svg" alt="Benchmark metrics chart" />
           </div>
           <div class="card">
-            <h3>Language &amp; Hard Adversarial F1</h3>
+            <h3>Paired translation check</h3>
             <img class="fig" src="/figures/language_breakdown.svg" alt="Language breakdown chart" />
           </div>
         </div>
 
         <div class="card">
-          <h3>Out-of-Fold Confusion Matrices (N = 180)</h3>
+          <h3>Held-out confusion matrices</h3>
           <img class="fig" src="/figures/confusion_matrices.svg" alt="Confusion matrices" />
         </div>
 
@@ -180,7 +180,7 @@
             <img class="fig" src="/figures/latency_comparison.svg" alt="Latency comparison" />
           </div>
           <div class="card">
-            <h3>Air-Gapped Architecture Diagram</h3>
+            <h3>Local architecture</h3>
             <img class="fig" src="/figures/architecture.svg" alt="Architecture diagram" />
           </div>
         </div>
@@ -209,8 +209,8 @@
       <section id="tab-roi" class="tab">
         <div class="grid-2">
           <div class="card">
-            <h2>MoldSEF Economic Benefit Calculator (30 pts)</h2>
-            <form id="roiForm">
+            <h2>Estimated deployment costs</h2>
+            <p class="muted small">Illustrative prices, excluding VAT. Irish Defender Plan 1 list price and 15 W at 4.58 MDL/kWh, assuming 20 MDL per euro. Feature coverage differs. Maintenance excluded.</p><form id="roiForm">
               <div class="form-row">
                 <div>
                   <label for="roiSeats">Protected Users (Seats)</label>
@@ -224,7 +224,7 @@
               <div class="form-row">
                 <div>
                   <label for="roiCloud">Cloud Gateway (€/seat/mo)</label>
-                  <input id="roiCloud" type="number" step="0.1" min="0.5" value="3.5" />
+                  <input id="roiCloud" type="number" step="0.01" min="0.01" value="1.73" />
                 </div>
                 <div>
                   <label for="roiHw">Local Mini-PC Hardware (€)</label>
@@ -238,7 +238,7 @@
                 </div>
                 <div>
                   <label for="roiPower">Electricity (€/year)</label>
-                  <input id="roiPower" type="number" min="0" value="35" />
+                  <input id="roiPower" type="number" min="0" step="0.01" value="30.09" />
                 </div>
               </div>
               <div class="form-footer">
