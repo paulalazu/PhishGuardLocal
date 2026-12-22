@@ -11,13 +11,18 @@
       <span class="dot"></span>
       <strong>PhishGuard Local</strong>
     </div>
-    <span class="pill">100% OFFLINE</span>
+    <span class="pill">LOCAL SCAN</span>
   </header>
 
   <p class="subtitle">Zero cloud API calls. Analysis runs on <code>127.0.0.1:8765</code>.</p>
 
   <label>Sender</label>
   <input id="sender" type="text" placeholder="sender@domain.md" />
+
+  <label for="reply">Reply-To (if visible)</label>
+  <input id="reply" type="text" />
+  <label for="files">Attachment names · one per line</label>
+  <textarea id="files" rows="2"></textarea>
 
   <label>Subject</label>
   <input id="subject" type="text" placeholder="Email subject" />
@@ -26,7 +31,7 @@
   <textarea id="body" rows="4" placeholder="Paste or extract active webmail text..."></textarea>
 
   <div class="btn-row">
-    <button id="extractBtn" class="secondary">Extract Page</button>
+    <button id="extractBtn" class="secondary">Read message</button>
     <button id="scanBtn" class="primary">Scan Locally</button>
   </div>
 

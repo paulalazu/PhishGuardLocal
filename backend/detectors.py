@@ -4,7 +4,7 @@ Detection architectures for PhishGuard Local:
   1. Baseline A: HeuristicBaselineDetector (SpamAssassin-style weighted rules)
   2. Baseline B: MultilingualTFIDFDetector (pure-Python TF-IDF + Logistic Regression)
   3. Proposed C: PhishGuardHybridDetector (URL lexical entropy + sender/header
-                 alignment + negation-aware trilingual semantics + TF-IDF +
+                 alignment + general trilingual cues + TF-IDF +
                  optional local Ollama 1B-3B SLM fusion)
 
 All inference runs 100% locally with zero outbound internet calls.
@@ -12,17 +12,15 @@ All inference runs 100% locally with zero outbound internet calls.
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import re
 import time
-import urllib.error
-import urllib.request
 from collections import Counter
 from typing import Any
 
 from backend.url_entropy import extract_email_features
+from backend.slm import check_ollama_status, query_ollama_local
 
 # ---------------------------------------------------------------------------
 # Language Detection & Privacy Anonymization
@@ -72,7 +70,7 @@ BASELINE_RULES: list[tuple[str, float, str]] = [
     (r"\bverify your\b|\bconfirm your\b|\bpassword\b|\blog ?in\b", 0.28, "credential_en"),
     (r"\binvoice\b|\bpayment\b|\bwire transfer\b|\bcvv\b|\brefund\b", 0.24, "financial_en"),
     (r"\bwin\b|\bfree\b|\bprize\b|\bgift card\b|\bcongratulations\b", 0.26, "lure_en"),
-    (r"\burgent\b|\bparola\b|\bblocat\b|\bsuspendat\b|\bcard\b", 0.22, "keyword_ro"),
+    (r"\bparol[ăa]\b|\bblocat\b|\bsuspendat\b|\bcard\b", 0.22, "keyword_ro"),
     (r"\bсрочно\b|\bпароль\b|\bкарт[аыу]\b|\bзаблокирован", 0.22, "keyword_ru"),
     (r"http://", 0.14, "insecure_http"),
     (r"bit\.ly|tinyurl\.com", 0.25, "url_shortener"),
@@ -103,6 +101,24 @@ class HeuristicBaselineDetector:
                 score += weight
                 reasons.append(label)
 
+        # Same sender and URL parsing as the hybrid, without entropy weights.
+        features = extract_email_features(email)
+        sender = features["sender"]
+        for present, weight, label in (
+            (sender["mismatch"], .30, "reply_to_mismatch"),
+            (sender["spf"] in {"fail", "softfail"}, .24, "spf"),
+            (sender["dmarc"] == "fail", .28, "dmarc"),
+            (features["has_punycode"], .32, "idn"),
+            (features["has_brand_spoof"], .36, "brand_mismatch"),
+            (any(u["is_suspicious_tld"] for u in features["urls"]) or
+             any(f.startswith("sender_suspicious_tld:") for f in sender["flags"]), .20, "tld"),
+            (features["has_shortener"] and "url_shortener" not in reasons, .25, "url_shortener"),
+            (features["attachments"]["risk_score"] >= .55 and "risky_attachment" not in reasons,
+             .30, "risky_attachment"),
+        ):
+            if present:
+                score += weight
+                reasons.append(label)
         prob = min(score, 0.99)
         pred = 1 if prob >= self.threshold else 0
         latency_ms = (time.perf_counter() - t0) * 1000.0
@@ -254,178 +270,29 @@ class MultilingualTFIDFDetector:
 #             (+ optional local Ollama 1B-3B SLM refinement)
 # ---------------------------------------------------------------------------
 
-SEMANTIC_GROUPS: dict[str, tuple[float, list[str]]] = {
-    "urgency_pressure": (
-        0.24,
-        [
-            # EN
-            r"\burgent\b", r"\bimmediately\b", r"\bwithin \d+ hours?\b", r"\bfinal notice\b",
-            r"\btoday\b.*\b(before|expires|midnight)\b", r"\bsuspended\b", r"\brestricted\b",
-            r"\bdeleted?\b", r"\bdisable[d]?\b", r"\bact now\b", r"\bexpires?\b",
-            # RO
-            r"\burgent\b", r"\bimediat\b", r"\bîn \d+ (de )?ore\b", r"\bblocat[ăe]?\b",
-            r"\bsuspendat[ăe]?\b", r"\brestricționat[ăe]?\b", r"\bștears[ăe]?\b", r"\bexpiră\b",
-            r"\bultim(ul)? avertisment\b", r"\bdiseară\b", r"\bîn \d+ minute\b", r"\bazi\b",
-            # RU
-            r"\bсрочно\b", r"\bнемедленно\b", r"\bв течение \d+ час", r"\bзаблокирован[аыо]?\b",
-            r"\bограничен[аыо]?\b", r"\bудален[аыо]?\b", r"\bистекает\b", r"\bсегодня\b",
-            r"\bприостановлен[аыо]?\b",
-        ],
-    ),
-    "credential_harvest": (
-        0.30,
-        [
-            # EN
-            r"\bverify your (account|identity|password|email|card|login)\b",
-            r"\benter your (password|card|cvv|pin|ssn|credentials)\b",
-            r"\bconfirm your (password|pin|identity|details|bank|account)\b",
-            r"\bsign in with your (corporate|work|office|email)\b",
-            r"\blog ?in (with|here|immediately|now)\b",
-            r"\bupdate (card|payment method|credentials|banking)\b",
-            r"\bre-?enter\b.*\b(card|bank|routing|password)\b",
-            # RO
-            r"\bconfirmați (parola|identitatea|datele|tranzacția|codul)\b",
-            r"\bintroduceți (datele|cardul|parola|numărul|codul|cvv)\b",
-            r"\bautentificați-vă\b", r"\bconectați-vă cu parola\b",
-            r"\bverificați identitatea\b", r"\bactivați din nou cardul\b",
-            r"\bactualizați datele de autentificare\b", r"\bparola contului\b",
-            r"\breconfirmați adresa\b", r"\bogați-vă\b|\blogați-vă\b",
-            # RU
-            r"\bподтвердите (пароль|аккаунт|личность|номер|данные|карту)\b",
-            r"\bвведите (номер|пароль|cvv|корпоративный|логин|данные)\b",
-            r"\bвойдите с (рабочим|корпоративным)\b", r"\bавторизуйтесь\b",
-            r"\bразблокируйте счёт\b", r"\bсмените пароль\b",
-        ],
-    ),
-    "financial_bec_lure": (
-        0.28,
-        [
-            # EN
-            r"\bgift cards?\b", r"\bredemption codes?\b", r"\bwire transfer\b",
-            r"\bnew (iban|bank account|vendor)\b", r"\bconfidential\b",
-            r"\bguaranteed\b.*\breturn\b|\bdouble your balance\b", r"\bcrypto\b|\bbtc\b",
-            r"\bcannot take calls\b|\bstuck in a (board )?meeting\b",
-            r"\bcustoms clearance\b|\bredelivery (fee|charge)\b", r"\btax refund\b",
-            r"\boverdue invoice\b", r"\belectronic signature\b|\bdirect deposit failed\b",
-            # RO
-            r"\bvouchere digitale\b|\bcodurile pe email\b", r"\bnoul iban\b|\bnoul cont bancar\b",
-            r"\bconfidențial[ăe]?\b", r"\bcâștig garantat\b|\bprofit(ul)? garantat\b",
-            r"\bnu (pot răspunde|suna)\b", r"\btaxa de relivrare\b|\btaxă vamală\b",
-            r"\brambursare fiscală\b", r"\brestanță factură\b", r"\bamendă neachitată\b",
-            r"\bplată furnizor\b", r"\btransfer de\b", r"\bmodificare coordonate bancare\b",
-            # RU
-            r"\bподарочные карты\b|\bприслать коды\b", r"\bновый iban\b|\bновые? реквизиты\b|\bновый расчётный счёт\b",
-            r"\bконфиденциальн", r"\bгарантированный доход\b|\bбез риска\b",
-            r"\bне (могу говорить|звони)\b", r"\bтаможенный сбор\b|\bоплатите пошлину\b",
-            r"\bналоговый возврат\b", r"\bзадолженность по счёту\b", r"\bнеоплаченный штраф\b",
-            r"\bизменение банковских реквизитов\b",
-        ],
-    ),
-    "macro_or_evasion_lure": (
-        0.34,
-        [
-            r"\benable macros?\b|\benable content\b",
-            r"\bactivați macrocomenzile\b",
-            r"\bвключите макросы\b",
-            r"\bpassword:\s*\w+|\bparola:\s*\w+|\bпароль:\s*\w+",
-            r"\bquarantine\b|\bcarantina\b|\bкарантин",
-            r"\bhtml file\b|\bhtml-файл\b",
-        ],
-    ),
+# Single general concepts, one contribution per family. No template allowlist.
+CUES = {
+    "pressure": (.24, r"\b(?:urgent|immediately|expire\w*|imediat|expir\w*|срочн\w*|немедленно|истека\w*)\b"),
+    "secrets": (.30, r"\b(?:password\w*|credentials?|pin|cvv|otp|parol\w*|logați-vă|парол\w*|код\w*)\b"),
+    "finance": (.25, r"\b(?:iban|transfer\w*|payment\w*|bank\w*|pl[aă]t\w*|bancar\w*|перевод\w*|оплат\w*|реквизит\w*)\b"),
+    "request": (.23, r"\b(?:enter|send|verify|confirm|submit|click|trimite\w*|introduce\w*|confirma\w*|введите|отправ\w*|подтверд\w*)\b"),
+    "macros": (.30, r"\b(?:macros?|macrocom\w*|макрос\w*)\b"),
 }
 
-# Negation / safety-training phrases that signal *defensive* legitimate notices
-LEGIT_DEFENSIVE_PATTERNS = [
-    r"\bnever ask(s|ing)? for your password\b",
-    r"\bnever request your (card|cvv|pin|password)\b",
-    r"\bno (action|online payment|password confirmation) is (needed|required)\b",
-    r"\bcontains no login links\b",
-    r"\bsign in directly through the official\b",
-    r"\bnu solicităm niciodată parola\b",
-    r"\bnu vă solicităm datele cardului\b",
-    r"\bnu trebuie să efectuați nicio acțiune\b",
-    r"\bnu include linkuri de autentificare\b",
-    r"\bnu este necesară nicio plată\b",
-    r"\bникогда не запрашиваем ваш пароль\b",
-    r"\bникогда не просит сообщать cvv\b",
-    r"\bникаких действий от вас не требуется\b",
-    r"\bнет ссылок для входа\b",
-    r"\bне требуются\b",
-    r"\binternal workshop\b|\batelier intern\b|\bвнутренний воркшоп\b",
-    r"\bpull request #\d+\b",
-    r"\bfriendly reminder\b|\bmemento periodic\b|\bнапоминание о сдаче\b",
-    r"\bscheduled .* maintenance\b|\bmentenanță planificată\b|\bплановое обслуживание\b",
-]
+
+def entropy_alert(features):
+    """Prespecified dual threshold on the SAME URL. Absence of a URL adds no flag."""
+    return any(u["entropy_host"] >= 3.55 and u["entropy_path"] >= 4.05 for u in features["urls"])
 
 
-def query_ollama_local(
-    email: dict[str, Any],
-    features: dict[str, Any],
-    model: str = "qwen2.5:1.5b",
-    base_url: str = "http://127.0.0.1:11434",
-    timeout_s: float = 8.0,
-) -> dict[str, Any] | None:
-    """
-    Optionally query a local Ollama SLM strictly on loopback (127.0.0.1).
-    Returns None gracefully if Ollama is not running.
-    """
-    prompt = (
-        "Classify this email as PHISHING or SAFE for a school/SME security gateway.\n"
-        f"Sender: {email.get('sender', '')} | Reply-To: {email.get('reply_to', '')}\n"
-        f"SPF: {features['sender']['spf']} | DMARC: {features['sender']['dmarc']}\n"
-        f"Max URL Entropy: {features['max_entropy_full']} | Punycode: {features['has_punycode']}\n"
-        f"Subject: {email.get('subject', '')}\n"
-        f"Body: {email.get('body', '')[:800]}\n"
-        'Reply ONLY with JSON: {"verdict":"PHISHING"|"SAFE","confidence":0.0-1.0,"reason":"short reason"}'
-    )
-    payload = json.dumps({
-        "model": model,
-        "prompt": prompt,
-        "stream": False,
-        "format": "json",
-        "options": {"temperature": 0.0, "num_predict": 90},
-    }).encode("utf-8")
-    req = urllib.request.Request(
-        f"{base_url}/api/generate",
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            parsed = json.loads(data.get("response", "{}"))
-            verdict = str(parsed.get("verdict", "")).upper()
-            if verdict not in {"PHISHING", "SAFE"}:
-                return None
-            conf = max(0.0, min(1.0, float(parsed.get("confidence", 0.7))))
-            prob = conf if verdict == "PHISHING" else (1.0 - conf)
-            return {
-                "model": model,
-                "verdict": verdict,
-                "probability": round(prob, 4),
-                "reason": str(parsed.get("reason", ""))[:180],
-            }
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-        return None
-
-
-def check_ollama_status(base_url: str = "http://127.0.0.1:11434") -> dict[str, Any]:
-    """Check whether a local Ollama daemon is listening on loopback."""
-    try:
-        with urllib.request.urlopen(f"{base_url}/api/tags", timeout=0.6) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            models = [m.get("name", "") for m in data.get("models", [])]
-            return {"available": True, "endpoint": base_url, "models": models}
-    except (urllib.error.URLError, TimeoutError, ValueError, OSError):
-        return {"available": False, "endpoint": base_url, "models": []}
+def slm_verdict(output, features):
+    return int(output["verdict"] == "PHISHING" or entropy_alert(features))
 
 
 class PhishGuardHybridDetector:
     """
     Proposed Architecture: Fuses URL lexical entropy & structural features,
-    SPF/DMARC/Reply-To alignment, attachment heuristics, negation-aware
-    trilingual semantic intent, and optional TF-IDF / local Ollama SLM score.
+    SPF/DMARC/Reply-To alignment, attachment heuristics, trilingual lexical cues, and optional TF-IDF / local Ollama SLM score.
     """
 
     name = "PhishGuard Hybrid (Entropy + Semantic Fusion)"
@@ -450,35 +317,12 @@ class PhishGuardHybridDetector:
         features = extract_email_features(email)
         reasons: list[dict[str, Any]] = []
 
-        # 1. Defensive / negation check (reduces false positives on security reminders)
-        defensive_hits = [
-            pat for pat in LEGIT_DEFENSIVE_PATTERNS if re.search(pat, text, re.IGNORECASE)
-        ]
-        defensive_discount = min(0.45, 0.24 * len(defensive_hits))
-        if defensive_hits:
-            reasons.append({
-                "code": "defensive_notice_context",
-                "severity": "safe",
-                "detail": "Email explicitly states it never asks for secrets or requires no login action.",
-                "delta": -round(defensive_discount * 100),
-            })
-
-        # 2. Semantic intent signals (RO / RU / EN)
         semantic_score = 0.0
-        for group_name, (weight, patterns) in SEMANTIC_GROUPS.items():
-            matched = [p for p in patterns if re.search(p, text, re.IGNORECASE)]
-            if matched:
-                group_contrib = weight * (1.0 if len(matched) == 1 else min(1.35, 1.0 + 0.18 * (len(matched) - 1)))
-                # Suppress credential keyword false positives when defensive context & clean sender
-                if defensive_hits and group_name == "credential_harvest" and features["sender"]["risk_score"] < 0.15:
-                    group_contrib *= 0.2
-                semantic_score += group_contrib
-                reasons.append({
-                    "code": f"semantic_{group_name}",
-                    "severity": "high" if weight >= 0.28 else "medium",
-                    "detail": f"Detected {len(matched)} trilingual {group_name.replace('_', ' ')} cue(s).",
-                    "delta": round(group_contrib * 100),
-                })
+        for family, (weight, pattern) in CUES.items():
+            if re.search(pattern, text, re.IGNORECASE):
+                semantic_score += weight
+                reasons.append({"code": "lexical_" + family, "severity": "medium",
+                                "detail": f"Text cue: {family}.", "delta": round(100 * weight)})
 
         # 3. URL Lexical Entropy & Structure
         url_risk = features["max_url_risk"]
@@ -514,7 +358,7 @@ class PhishGuardHybridDetector:
                 "delta": round(att_risk * 55),
             })
 
-        # 6. Weighted non-linear fusion (raw logit space for calibrated probabilities)
+        # 6. Weighted non-linear fusion (heuristic score, not calibrated)
         structural_score = (
             0.95 * url_risk
             + 0.90 * sender_risk
@@ -532,7 +376,6 @@ class PhishGuardHybridDetector:
             -2.15
             + 3.15 * min(structural_score, 1.8)
             + 2.75 * min(semantic_score, 1.4)
-            - 3.40 * defensive_discount
         )
         if tfidf_prob is not None:
             logit += 1.65 * (tfidf_prob - 0.5)
@@ -544,13 +387,22 @@ class PhishGuardHybridDetector:
         if use_ollama:
             ollama_result = query_ollama_local(email, features, model=self.ollama_model)
             if ollama_result is not None:
-                prob = 0.65 * prob + 0.35 * ollama_result["probability"]
+                # Keep high-risk structural alerts even when the SLM disagrees.
+                original = prob
+                if slm_verdict(ollama_result, features):
+                    prob = max(prob, 0.50)
                 reasons.append({
                     "code": f"local_slm_{self.ollama_model}",
                     "severity": "high" if ollama_result["verdict"] == "PHISHING" else "safe",
                     "detail": f"Local SLM ({self.ollama_model}): {ollama_result['reason']}",
-                    "delta": round((ollama_result["probability"] - 0.5) * 35),
+                    "delta": round((prob - original) * 100),
                 })
+                if entropy_alert(features):
+                    reasons.append({"code": "dual_entropy", "severity": "medium", "delta": 0,
+                                    "detail": "Host and path entropy both exceed the review thresholds."})
+            else:
+                reasons.append({"code": "slm_unavailable", "severity": "medium", "delta": 0,
+                                "detail": "Local SLM unavailable. Showing the offline hybrid alone."})
 
         pred = 1 if prob >= self.threshold else 0
         if prob >= 0.75:
@@ -584,5 +436,5 @@ class PhishGuardHybridDetector:
             "ollama_component": ollama_result,
             "anonymized_preview": anonymize_text(f"{subject} — {body[:160]}"),
             "latency_ms": round(latency_ms, 4),
-            "privacy_guarantee": "100% local processing (zero external API calls)",
+            "privacy_guarantee": "Local scoring. Review unexpected requests through a trusted channel.",
         }

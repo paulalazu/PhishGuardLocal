@@ -1,0 +1,168 @@
+{
+  "model": "qwen2.5:1.5b",
+  "digest": "65ec06548149b04c096a120e4a6da9d4017ea809c91734ea5631e89f96ddc57b",
+  "details": {
+    "parent_model": "",
+    "format": "gguf",
+    "family": "qwen2",
+    "families": [
+      "qwen2"
+    ],
+    "parameter_size": "1.5B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 32768,
+    "embedding_length": 1536,
+    "runner": "ggml"
+  },
+  "ollama": "0.40.25",
+  "test_sha256": "f81ccb3e2a1ddee6c696f9b6c010ac48db0da109ceb26486a85a677fbb9813eb",
+  "training": null,
+  "protocol": "edcf296c467f0be3c586d0db24f2f4ba6de068650b6bd22f91a70fedd74bea1b",
+  "n": 24,
+  "predictions": [
+    {
+      "id": "4aee400f0bf80867-ro",
+      "ms": 2154.3244,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "b3c10aa7833c68e5-ro",
+      "ms": 1453.8123,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "023079cc47da014d-ro",
+      "ms": 1571.1436,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "f6a8f8f5e3619363-ro",
+      "ms": 1922.411,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "ae6d804d9bff9e78-ro",
+      "ms": 1603.0999,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "06445ad36996bb6b-ro",
+      "ms": 1658.4649,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "913c7e255d260390-ro",
+      "ms": 1598.4203,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "6673af9ec573528f-ro",
+      "ms": 1659.2609,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "5833f0e56d318aff-ro",
+      "ms": 1730.1715,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "956eef3fbbb57a30-ro",
+      "ms": 1946.8106,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "9c6ad5b9b90d1192-ro",
+      "ms": 1589.9633,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "ecbd45e26cef3291-ro",
+      "ms": 2176.2327,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "b8ca40d41abd09ec-ro",
+      "ms": 1959.1093,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "0616cb1719c8b2de-ro",
+      "ms": 1698.9146,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "a3cdb9310f1ffa35-ro",
+      "ms": 1466.5077,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "c86a03647c551daf-ro",
+      "ms": 1506.756,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "33bfd1782629d4c1-ro",
+      "ms": 1711.2676,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "84cf7ca69e717fd3-ro",
+      "ms": 1536.5566,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "b656f2064308c26b-ro",
+      "ms": 1103.9034,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "8834b37fd03b9cca-ro",
+      "ms": 1051.584,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "3a55f06361a4179c-ro",
+      "ms": 1596.4501,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "940335f40fad161e-ro",
+      "ms": 1651.3561,
+      "verdict": "PHISHING",
+      "reason": "credentials"
+    },
+    {
+      "id": "786b2b5591adade1-ro",
+      "ms": 1136.2164,
+      "verdict": "SAFE",
+      "reason": "routine"
+    },
+    {
+      "id": "a2b45ecb39084428-ro",
+      "ms": 1605.4019,
+      "verdict": "SAFE",
+      "reason": "routine"
+    }
+  ]
+}

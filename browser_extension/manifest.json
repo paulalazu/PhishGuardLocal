@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "PhishGuard Local — Edge Phishing Detector",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Privacy-preserving on-premise phishing detector (RO/RU/EN). Connects strictly to your local PhishGuard server on 127.0.0.1:8765.",
-  "permissions": ["activeTab", "scripting"],
+  "permissions": [
+    "activeTab"
+  ],
   "host_permissions": [
-    "http://127.0.0.1:8765/*",
-    "http://localhost:8765/*"
+    "http://127.0.0.1:8765/*"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -17,11 +18,11 @@
       "matches": [
         "https://mail.google.com/*",
         "https://outlook.office.com/*",
-        "https://outlook.live.com/*",
-        "http://localhost/*",
-        "http://127.0.0.1/*"
+        "https://outlook.live.com/*"
       ],
-      "js": ["content.js"],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ]

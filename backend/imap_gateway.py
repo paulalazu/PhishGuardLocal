@@ -23,6 +23,7 @@ import imaplib
 import json
 import os
 import re
+import ssl
 from email.message import Message
 from pathlib import Path
 from typing import Any
@@ -117,18 +118,19 @@ def scan_imap_inbox(
 ) -> None:
     detector = _load_detector()
     store = LocalAuditStore()
-    with imaplib.IMAP4_SSL(host, port) as client:
+    with imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context()) as client:
         client.login(user, password)
-        client.select(folder)
-        status, data = client.search(None, "UNSEEN")
+        if client.select(folder)[0] != "OK":
+            raise RuntimeError("Mailbox selection failed")
+        status, data = client.uid("SEARCH", None, "UNSEEN", "UNDELETED")
         if status != "OK":
             print("Failed to search mailbox.")
             return
         ids = data[0].split()
         print(f"Found {len(ids)} unread message(s) in {folder}.")
         for msg_id in ids:
-            _, msg_data = client.fetch(msg_id, "(RFC822)")
-            if not msg_data or not isinstance(msg_data[0], tuple):
+            status, msg_data = client.uid("FETCH", msg_id, "(BODY.PEEK[])")
+            if status != "OK" or not msg_data or not isinstance(msg_data[0], tuple):
                 continue
             parsed = _parse_rfc822(msg_data[0][1])
             result = detector.predict(parsed, use_ollama=use_ollama)
@@ -138,9 +140,27 @@ def scan_imap_inbox(
                 f"risk={result['risk_score']} action={result['recommended_action']}"
             )
             if result["recommended_action"] == "QUARANTINE" and quarantine_folder:
-                client.copy(msg_id, quarantine_folder)
-                client.store(msg_id, "+FLAGS", "\\Deleted")
-        client.expunge()
+                if folder.casefold() == quarantine_folder.casefold():
+                    raise ValueError("Quarantine must be a different mailbox")
+                quarantine(client, msg_id, quarantine_folder)
+
+
+def quarantine(client, uid, folder):
+    """Never run an unscoped EXPUNGE. Keep the original if UIDPLUS is absent."""
+    if client.uid("COPY", uid, folder)[0] != "OK":
+        print("Quarantine copy failed. Original retained.")
+        return False
+    if "UIDPLUS" not in client.capabilities:
+        print("Copied for review. Server lacks UIDPLUS, original retained.")
+        return False
+    if client.uid("STORE", uid, "+FLAGS.SILENT", r"(\Deleted)")[0] != "OK":
+        print("Copy succeeded. Unable to mark original.")
+        return False
+    if client.uid("EXPUNGE", uid)[0] != "OK":
+        client.uid("STORE", uid, "-FLAGS.SILENT", r"(\Deleted)")
+        print("Scoped expunge failed. Inspect both folders.")
+        return False
+    return True
 
 
 def main() -> None:

@@ -1,0 +1,6 @@
+PhishGuard Local, 22 December 2026
+Derived from Qwen/Qwen2.5-1.5B-Instruct by the Qwen team, Alibaba Cloud.
+The upstream Apache License 2.0 appears in LICENSE. The original model was
+modified through q_proj and v_proj low-rank adaptation of layers 24 to 27,
+FP16 merge and Q4_K_M quantization. The delta is relative to Ollama's
+qwen2.5:1.5b model blob. See README.md for methods and scope.

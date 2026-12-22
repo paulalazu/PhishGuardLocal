@@ -20,3 +20,12 @@ models/
 .DS_Store
 .vscode/
 .idea/
+
+# Mail archives, local test material, participant records and private run caches
+private/
+*.mbox
+*.eml
+*.tar.bz2
+.env
+*.delta
+!pilot/lora_adapter/adapter_model.safetensors

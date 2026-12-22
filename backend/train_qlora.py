@@ -1,188 +1,159 @@
-#!/usr/bin/env python3
-"""
-QLoRA fine-tuning pipeline for PhishGuard Local (1B–3B parameter SLM).
-Target base models (open-weight, commercially/educationally permissible):
-  - Qwen/Qwen2.5-1.5B-Instruct (Apache 2.0)
-  - meta-llama/Llama-3.2-3B-Instruct (Llama 3.2 Community License)
-  - microsoft/Phi-3.5-mini-instruct (MIT)
-
-Optional dependencies (install only on a GPU workstation / Colab):
-  pip install torch transformers peft bitsandbytes datasets accelerate
-
-After training, merge & quantize to GGUF (Q4_K_M) using llama.cpp and load into
-Ollama via the generated Modelfile for 100% offline local inference.
-"""
-
-from __future__ import annotations
-
+"""Train a Qwen2.5 adapter on development mail only. GPU by default, with a small CPU pilot."""
 import argparse
 import json
+import random
+import time
 from pathlib import Path
+from backend.slm import SYSTEM, parse_output, training_row
+from benchmarks.prepare import DEV, SFT, ROOT, read, sha
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_DATASET = ROOT_DIR / "data" / "phishguard_qlora_train.jsonl"
-DEFAULT_OUTPUT = ROOT_DIR / "models" / "phishguard-slm-qlora"
-
-
-def write_ollama_modelfile(out_dir: Path, gguf_name: str = "phishguard-slm-q4_k_m.gguf") -> Path:
-    modelfile = out_dir / "Modelfile"
-    modelfile.write_text(
-        f"""FROM ./{gguf_name}
-PARAMETER temperature 0.0
-PARAMETER num_ctx 2048
-SYSTEM \"\"\"You are PhishGuard Local, an offline cybersecurity classifier for Moldovan schools and SMEs.
-Analyze emails in Romanian, Russian, or English strictly locally. Respond ONLY with valid JSON:
-{{"verdict": "PHISHING" | "SAFE", "risk_score": 0-100, "reason": "concise explanation"}}\"\"\"
-""",
-        encoding="utf-8",
-    )
-    return modelfile
+OUT = ROOT / "models/phishguard-slm-qlora"
+BASE = "Qwen/Qwen2.5-1.5B-Instruct"
+REV = "989aa7980e4cf806f80c7fef2b1adb7bc71aa306"
 
 
-def train(
-    base_model: str,
-    dataset_path: Path,
-    output_dir: Path,
-    epochs: int,
-    batch_size: int,
-    lora_r: int,
-    lora_alpha: int,
-    lr: float,
-) -> None:
-    try:
-        import torch
-        from datasets import load_dataset
-        from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
-        from transformers import (
-            AutoModelForCausalLM,
-            AutoTokenizer,
-            BitsAndBytesConfig,
-            DataCollatorForLanguageModeling,
-            Trainer,
-            TrainingArguments,
-        )
-    except ImportError as exc:
-        raise SystemExit(
-            f"Missing GPU training dependency ({exc}). Install with:\n"
-            "  pip install torch transformers peft bitsandbytes datasets accelerate"
-        ) from exc
+def write_ollama_modelfile(out_dir):
+    path = out_dir / "Modelfile"
+    path.write_text('FROM ./phishguard-slm-q4_k_m.gguf\nPARAMETER temperature 0\nPARAMETER num_ctx 2048\n'
+                    + 'SYSTEM """' + SYSTEM + '"""\n', encoding="utf-8")
+    return path
 
-    output_dir.mkdir(parents=True, exist_ok=True)
-    tokenizer = AutoTokenizer.from_pretrained(base_model, trust_remote_code=False)
-    if tokenizer.pad_token is None:
-        tokenizer.pad_token = tokenizer.eos_token
 
-    bnb_config = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
-    )
+def encode(tokenizer, example, max_length=768):
+    chat = example["messages"]
+    if [x["role"] for x in chat] != ["system", "user", "assistant"]:
+        raise ValueError("Expected a single assistant response")
+    parse_output(chat[-1]["content"])
+    prefix = tokenizer.apply_chat_template(chat[:-1], tokenize=True, add_generation_prompt=True)
+    ids = tokenizer.apply_chat_template(chat, tokenize=True, add_generation_prompt=False)
+    if ids[:len(prefix)] != prefix or len(ids) <= len(prefix) or len(ids) > max_length:
+        raise ValueError("Invalid prompt boundary or truncated assistant answer")
+    return {"input_ids": ids, "labels": [-100] * len(prefix) + ids[len(prefix):]}
 
-    model = AutoModelForCausalLM.from_pretrained(
-        base_model,
-        quantization_config=bnb_config,
-        device_map="auto",
-        trust_remote_code=False,
-    )
-    model = prepare_model_for_kbit_training(model)
 
-    lora_config = LoraConfig(
-        r=lora_r,
-        lora_alpha=lora_alpha,
-        lora_dropout=0.05,
-        bias="none",
-        task_type="CAUSAL_LM",
-        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
-    )
-    model = get_peft_model(model, lora_config)
+def padded(batch, pad):
+    width = max(len(x["input_ids"]) for x in batch)
+    result = {"input_ids": [], "labels": [], "attention_mask": []}
+    for row in batch:
+        size = len(row["input_ids"])
+        n = width - size
+        result["input_ids"].append(row["input_ids"] + [pad] * n)
+        result["attention_mask"].append([1] * size + [0] * n)
+        result["labels"].append(row["labels"] + [-100] * n)
+    return result
+
+
+def train(a):
+    import torch
+    import bitsandbytes as bnb
+    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    from transformers import AutoTokenizer, AutoModelForCausalLM, BitsAndBytesConfig, set_seed
+
+    set_seed(42)
+    cpu = a.cpu
+    if not cpu and not torch.cuda.is_available():
+        raise SystemExit("Use a CUDA workstation or explicitly select --cpu")
+    device = "cpu" if cpu else "cuda:0"
+    dtype = torch.bfloat16 if cpu or torch.cuda.is_bf16_supported() else torch.float16
+    path = a.base_model
+    extra = {} if Path(path).is_dir() else {"revision": REV}
+    tok = AutoTokenizer.from_pretrained(path, **extra)
+    samples, dev = read(SFT), read(DEV)
+    if samples != [training_row(r) for r in dev]:
+        raise ValueError("Training data must come from the development file")
+    rng = random.Random(42)
+    groups = [[s for s, r in zip(samples, dev) if (r["language"], r["label"]) == (lang, label)]
+              for lang in ("ro", "ru", "en") for label in (0, 1)]
+    chosen = [s for g in groups for s in rng.sample(g, a.per_cell)]
+    examples = [encode(tok, s) for s in chosen]
+    print("Loading NF4", device, len(chosen), flush=True)
+    quant = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                               bnb_4bit_use_double_quant=True, bnb_4bit_compute_dtype=dtype)
+    model = AutoModelForCausalLM.from_pretrained(path, dtype=dtype, device_map={"": device},
+                                                quantization_config=quant, **extra)
+    if not any(isinstance(mod, bnb.nn.Linear4bit) for mod in model.modules()):
+        raise RuntimeError("NF4 quantization missing")
+    model.config.use_cache = False
+    if cpu:
+        model.requires_grad_(False)
+    else:
+        model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    depth = model.config.num_hidden_layers
+    layers = list(range(depth - a.last_layers, depth)) if a.last_layers else list(range(depth))
+    cfg = LoraConfig(r=a.rank, lora_alpha=2*a.rank, target_modules=["q_proj", "v_proj"],
+                     layers_to_transform=layers, lora_dropout=0.05, bias="none", task_type="CAUSAL_LM")
+    model = get_peft_model(model, cfg)
     model.print_trainable_parameters()
-
-    raw_ds = load_dataset("json", data_files=str(dataset_path), split="train")
-    split = raw_ds.train_test_split(test_size=0.2, seed=42)
-
-    def format_row(example: dict) -> dict:
-        text = tokenizer.apply_chat_template(example["messages"], tokenize=False, add_generation_prompt=False)
-        enc = tokenizer(text, truncation=True, max_length=768, padding="max_length")
-        enc["labels"] = enc["input_ids"].copy()
-        return enc
-
-    train_tok = split["train"].map(format_row, remove_columns=split["train"].column_names)
-    eval_tok = split["test"].map(format_row, remove_columns=split["test"].column_names)
-
-    args = TrainingArguments(
-        output_dir=str(output_dir),
-        num_train_epochs=epochs,
-        per_device_train_batch_size=batch_size,
-        per_device_eval_batch_size=batch_size,
-        gradient_accumulation_steps=4,
-        learning_rate=lr,
-        fp16=not torch.cuda.is_bf16_supported(),
-        bf16=torch.cuda.is_bf16_supported(),
-        logging_steps=10,
-        eval_strategy="epoch",
-        save_strategy="epoch",
-        report_to="none",
-        seed=42,
-    )
-
-    trainer = Trainer(
-        model=model,
-        args=args,
-        train_dataset=train_tok,
-        eval_dataset=eval_tok,
-        data_collator=DataCollatorForLanguageModeling(tokenizer=tokenizer, mlm=False),
-    )
-    trainer.train()
-    model.save_pretrained(str(output_dir / "lora_adapter"))
-    tokenizer.save_pretrained(str(output_dir / "lora_adapter"))
-    mf = write_ollama_modelfile(output_dir)
-
-    meta = {
-        "base_model": base_model,
-        "quantization": "4-bit NF4 double-quant (QLoRA)",
-        "lora_r": lora_r,
-        "lora_alpha": lora_alpha,
-        "epochs": epochs,
-        "lr": lr,
-        "dataset": str(dataset_path),
-        "train_samples": len(split["train"]),
-        "eval_samples": len(split["test"]),
-    }
-    (output_dir / "training_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    print(f"Saved LoRA adapter to {output_dir / 'lora_adapter'} and Ollama Modelfile to {mf}")
+    model.train()
+    params = [p for p in model.parameters() if p.requires_grad]
+    opt = torch.optim.AdamW(params, lr=a.lr)
+    scaler = torch.amp.GradScaler("cuda", enabled=dtype == torch.float16)
+    losses = []
+    start = time.monotonic()
+    for epoch in range(a.epochs):
+        rng.shuffle(examples)
+        for i in range(0, len(examples), a.batch_size):
+            data = padded(examples[i:i+a.batch_size], tok.pad_token_id)
+            batch = {k: torch.tensor(v, device=device) for k, v in data.items()}
+            opt.zero_grad(set_to_none=True)
+            # Only the supervised suffix needs vocabulary logits. Causal loss shifts by one.
+            start_pos = min(r.index(next(y for y in r if y != -100)) for r in data["labels"]) - 1
+            labels = batch.pop("labels")[:, start_pos+1:].contiguous()
+            with torch.autocast("cpu" if cpu else "cuda", dtype=dtype):
+                logits = model(**batch, logits_to_keep=batch["input_ids"].size(1)-start_pos).logits[:, :-1]
+                loss = torch.nn.functional.cross_entropy(logits.float().reshape(-1, logits.size(-1)),
+                                                         labels.reshape(-1), ignore_index=-100)
+            if not torch.isfinite(loss):
+                raise RuntimeError("Non-finite training loss")
+            scaler.scale(loss).backward()
+            scaler.unscale_(opt)
+            torch.nn.utils.clip_grad_norm_(params, 1.0)
+            scaler.step(opt)
+            scaler.update()
+            losses.append(round(loss.item(), 6))
+            print(epoch+1, i, losses[-1], round(time.monotonic()-start, 2), flush=True)
+            del loss, logits
+    out = a.output_dir
+    model.save_pretrained(out / "lora_adapter", save_embedding_layers=False)
+    meta = {"base_model": BASE, "revision": REV, "seed": 42, "device": device,
+            "quantization": "NF4 double quantization", "compute": str(dtype), "rank": a.rank,
+            "target_modules": ["q_proj", "v_proj"], "layers": layers,
+            "trainable": sum(p.numel() for p in params), "lr": a.lr, "batch_size": a.batch_size,
+            "epochs": a.epochs, "dataset_sha256": sha(SFT.read_bytes()), "samples": len(chosen),
+            "training_ids": [x["id"] for x in chosen], "loss_by_step": losses,
+            "adapter_sha256": sha((out / "lora_adapter/adapter_model.safetensors").read_bytes())}
+    (out / "training_meta.json").write_text(json.dumps(meta, indent=2)+"\n")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Fine-tune a 1B-3B SLM with QLoRA for PhishGuard Local")
-    parser.add_argument("--base-model", default="Qwen/Qwen2.5-1.5B-Instruct")
-    parser.add_argument("--dataset", type=Path, default=DEFAULT_DATASET)
-    parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT)
-    parser.add_argument("--epochs", type=int, default=4)
-    parser.add_argument("--batch-size", type=int, default=2)
-    parser.add_argument("--lora-r", type=int, default=16)
-    parser.add_argument("--lora-alpha", type=int, default=32)
-    parser.add_argument("--lr", type=float, default=2e-4)
-    parser.add_argument("--write-modelfile-only", action="store_true")
-    args = parser.parse_args()
-
-    if args.write_modelfile_only:
-        args.output_dir.mkdir(parents=True, exist_ok=True)
-        mf = write_ollama_modelfile(args.output_dir)
-        print(f"Wrote Ollama Modelfile to {mf}")
-        return
-
-    train(
-        base_model=args.base_model,
-        dataset_path=args.dataset,
-        output_dir=args.output_dir,
-        epochs=args.epochs,
-        batch_size=args.batch_size,
-        lora_r=args.lora_r,
-        lora_alpha=args.lora_alpha,
-        lr=args.lr,
-    )
+def merge(a):
+    import torch
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    extra = {} if Path(a.base_model).is_dir() else {"revision": REV}
+    model = AutoModelForCausalLM.from_pretrained(a.base_model, dtype=torch.float16, **extra)
+    tuned = PeftModel.from_pretrained(model, a.output_dir / "lora_adapter")
+    dest = a.output_dir / "merged"
+    tuned.merge_and_unload(safe_merge=True).save_pretrained(dest, safe_serialization=True)
+    AutoTokenizer.from_pretrained(a.base_model, **extra).save_pretrained(dest)
 
 
 if __name__ == "__main__":
-    main()
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--base-model", default=BASE, help="Official model ID or local copy at the pinned revision")
+    p.add_argument("--output-dir", type=Path, default=OUT)
+    p.add_argument("--cpu", action="store_true")
+    p.add_argument("--epochs", type=int, default=1)
+    p.add_argument("--batch-size", type=int, default=2)
+    p.add_argument("--per-cell", type=int, choices=range(1, 31), default=30)
+    p.add_argument("--last-layers", type=int, choices=range(0, 29), default=0)
+    p.add_argument("--rank", type=int, default=8)
+    p.add_argument("--lr", type=float, default=2e-4)
+    p.add_argument("--merge", action="store_true")
+    p.add_argument("--write-modelfile-only", action="store_true")
+    args = p.parse_args()
+    args.output_dir.mkdir(exist_ok=True, parents=True)
+    write_ollama_modelfile(args.output_dir)
+    if args.merge:
+        merge(args)
+    elif not args.write_modelfile_only:
+        train(args)

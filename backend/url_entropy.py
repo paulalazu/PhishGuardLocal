@@ -20,7 +20,7 @@ IP_HOST_REGEX = re.compile(r"^\d{1,3}(?:\.\d{1,3}){3}$")
 EMAIL_REGEX = re.compile(r"([A-Za-z0-9._%+\-]+)@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})")
 
 SUSPICIOUS_TLDS = {
-    "xyz", "top", "click", "cfd", "site", "online", "info", "ru",
+    "xyz", "top", "click", "cfd", "site", "online", "info",
     "zip", "mov", "buzz", "monster", "rest", "tk", "ml", "ga", "cf", "gq",
 }
 
@@ -31,8 +31,7 @@ SHORTENERS = {
 
 FREE_EMAIL_PROVIDERS = {
     "gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "mail.ru",
-    "yandex.ru", "proton-mail-box.net", "proton-box.top", "yahoo-sec.xyz",
-    "mail-box.top", "mail-box.xyz", "mail-secure.top", "secure-mail-box.top",
+    "yandex.ru", "proton.me", "protonmail.com",
 }
 
 PROTECTED_BRANDS = {
@@ -155,11 +154,8 @@ def _detect_brand_spoof(host: str) -> list[str]:
         if reg == official or host.endswith("." + official):
             continue
         # Substring/token impersonation (e.g., ma1b-verificare.xyz, paypa1-fix.site)
-        if brand in normalized or (brand == "maib" and "ma1b" in host.lower()):
+        if brand in labels or (len(brand) >= 5 and brand in normalized) or brand in host.lower().replace("1", "i").split("-"):
             flags.append(f"brand_spoof:{brand}")
-            continue
-        if brand == "victoriabank" and "victoriabanc" in normalized:
-            flags.append("brand_spoof:victoriabank")
             continue
         # Edit-distance typosquatting on main label
         for lbl in labels:
@@ -173,7 +169,10 @@ def _detect_brand_spoof(host: str) -> list[str]:
 
 def analyze_url(url: str) -> dict[str, Any]:
     """Return lexical entropy and structural phishing signals for one URL."""
-    parsed = urlparse(url)
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        parsed = urlparse("")
     host = (parsed.hostname or "").lower()
     path = parsed.path or ""
     query = parsed.query or ""
@@ -352,16 +351,16 @@ def extract_email_features(email: dict[str, Any]) -> dict[str, Any]:
     has_punycode = any(u["is_punycode"] or u["has_non_ascii"] for u in url_analyses) or ("xn--" in sender.lower())
     has_ip_url = any(u["is_ip"] for u in url_analyses)
     has_shortener = any(u["is_shortener"] for u in url_analyses)
-    has_brand_spoof = any(u["brand_flags"] for u in url_analyses) or any(
-        "brand_spoof" in f or "typosquat" in f for f in analyze_sender_alignment(sender, reply_to).get("flags", [])
-    )
-
     sender_info = analyze_sender_alignment(
         sender=sender,
         reply_to=reply_to,
         spf=headers.get("spf", "unknown"),
         dmarc=headers.get("dmarc", "unknown"),
     )
+    has_brand_spoof = any(u["brand_flags"] for u in url_analyses) or any(
+        "brand_spoof" in f or "typosquat" in f for f in sender_info["flags"]
+    )
+
     attachment_info = analyze_attachments(headers.get("attachments", []))
 
     return {

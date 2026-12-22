@@ -147,6 +147,20 @@ class TestServerAPI(unittest.TestCase):
         code, raw = self._dispatch("POST", path, json.dumps(payload).encode("utf-8"))
         return code, json.loads(raw.decode("utf-8"))
 
+    def test_static_symlink_escape(self):
+        from unittest.mock import patch
+        root = Path(self._tmp.name)
+        for folder, url in [("FRONTEND_DIR","/link"), ("DOCS_FIGURES_DIR","/figures/link")]:
+            allowed = root / folder
+            allowed.mkdir()
+            outside = root / (folder + "_other")
+            outside.mkdir()
+            target = outside / "secret"
+            target.write_text("private")
+            (allowed / "link").symlink_to(target)
+            with patch("backend.server." + folder, allowed):
+                self.assertEqual(self._get(url)[0],404)
+
     def test_end_to_end_api(self) -> None:
         code, body = self._get("/api/health")
         self.assertEqual(code, 200)
@@ -183,7 +197,7 @@ class TestServerAPI(unittest.TestCase):
         self.assertEqual(self._get("/api/benchmark")[0], 200)
         code, roi = self._post("/api/roi/calculate", {"seats": 100, "years": 3})
         self.assertEqual(code, 200)
-        self.assertGreater(roi["direct_savings_eur"], 10000)
+        self.assertEqual(roi["direct_savings_eur"], 5737.73)
 
 
 if __name__ == "__main__":

@@ -1,27 +1,31 @@
-# Laboratory Logbook (Jurnalul de Evidență — Anexa 3 Standard)
+# Laboratory logbook   /   Anexa 3
 
-**Project:** PhishGuard Local — Privacy-Preserving Edge SLM Phishing & Scam Detector  
-**Team Roles:**
-- **Student A (Tech, Architecture & AI Lead):** [First Name LAST NAME 1] — Backend, entropy/detection engines, IMAP gateway, browser extension, QLoRA script, automated benchmarks.
-- **Student B (Research, UI/UX & Economics Lead):** [First Name LAST NAME 2] — Literature review, dataset validation, dashboard UX, security training quiz, statistical charts, economic ROI, abstract & A0 poster.
+Paula LAZU   ·   Grade 12   ·   Orizont Lyceum, Republic of Moldova
 
-> **Stand Rule:** Update this table weekly during the 15-minute Sprint Review and bring a printed copy inside the mandatory stand folder.
+Solo entry approved by the teacher as reported by the project contact. Engineering and research are recorded together. The entries distinguish repository evidence from automated work. No second student is credited.
 
-| Entry # & Date | Sprint Goal / Hypothesis Tested | Student A Contribution (Tech & AI) | Student B Contribution (Research, UI & Econ) | Quantitative Results / Bugs / Observations | Next Step |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **#1** · 2026-12-21 | Project setup, trilingual corpus & baseline-vs-hybrid MVP benchmark | Built zero-dependency backend (`url_entropy.py`, `detectors.py`, `storage.py`, `server.py`), IMAP gateway, Manifest V3 extension, QLoRA training/eval scripts, and 5-fold CV harness (`run_benchmark.py`). | Compiled 180-email synthetic corpus (60 RO / 60 RU / 60 EN; 81 hard cases), built offline web dashboard + ROI calculator + RO/RU/EN training quiz, drafted 2-page Abstract, Visual Annex, and ROI model. | **Bug caught & fixed:** Initial CV gave TF-IDF 100% due to SPF/DMARC header shortcut leakage. Neutralized headers to `pass` and re-ran CV: Heuristic F1 = **51.6%**, TF-IDF F1 = **85.4%**, PhishGuard Hybrid F1 = **96.5%** (Hard F1: **94.6%**, FP = **0**, FN = **6**, mean latency **1.320 ms**). | Run `backend/train_qlora.py` + `backend/eval_ollama.py` on a GPU machine to benchmark fine-tuned `Qwen2.5-1.5B-Instruct` on the 6 ambiguous FN cases (`0.34–0.46` risk band). |
-| **#2** · YYYY-MM-DD | *[Week 2: Expand dataset with anonymized real-world spam/ham & execute QLoRA GPU fine-tuning]* | *[Log LoRA training loss, VRAM usage, GGUF Q4_K_M quantization size, and Ollama latency]* | *[Review 5+ additional papers; validate false negatives with teacher/IT admin]* | *[Record exact before/after metrics vs. Hybrid baseline]* | *[Week 3: Classroom/SME pilot usability test]* |
-| **#3** · YYYY-MM-DD | *[Week 3: Pilot field test & UI polish]* | *[Record bugs fixed from live Thunderbird/Gmail/IMAP testing]* | *[Collect SUS usability score from 10+ teachers/students]* | *[Log precision/recall on unseen test messages]* | *[Week 4: Print A0 poster & bilingual mock jury defense]* |
+## 01    21 December 2026   /   Original prototype
 
-## Recorded Failure Cases (for Scientific Transparency)
+Goal. Compare rules, TF-IDF and a hybrid detector in an offline demonstrator.
 
-The 6 out-of-fold false negatives produced by `PhishGuardHybridDetector` under neutralized SPF/DMARC headers (`benchmarks/predictions.csv`):
+Record. The initial repository contained a dashboard, IMAP dry run, extension and 180 synthetic messages. Its log describes an authentication-header shortcut. After setting SPF and DMARC to pass it reported 51.6%, 85.4% and 96.5% F1. Template-specific rules compromised that comparison. These are historical development scores.
 
-| ID | Lang | Difficulty | Category | Predicted Prob | Root Cause Observation | Mitigation Planned |
-| :--- | :---: | :---: | :--- | :---: | :--- | :--- |
-| `EN-P20` | EN | hard | `qr_phish` | 0.3456 | No URL in body; subtle MFA reset lure via HTML attachment | Escalate `0.30–0.70` band to local QLoRA SLM + HTML attachment parser |
-| `RO-P23` | RO | hard | `social_eng` | 0.3871 | Zero-link Romanian gift-card favor lure from spoofed colleague | Escalate ambiguous social-eng intent to local QLoRA SLM |
-| `RO-P17` | RO | hard | `bec_fraud` | 0.4303 | Polite Romanian bank-detail change notice without URL | Add IBAN-change context + SLM escalation |
-| `RU-P18` | RU | hard | `bec_fraud` | 0.4325 | Polite Russian energy-supplier bank-detail change without URL | Add bank-detail change intent + SLM escalation |
-| `EN-P09` | EN | hard | `social_eng` | 0.4347 | Zero-link gift card favor request mimicking principal | Escalate ambiguous score to local QLoRA SLM |
-| `EN-P18` | EN | easy | `prize_scam` | 0.4587 | Shortener + free-ticket lure just below `0.50` threshold | Tune shortener + prize interaction weight or threshold sweep |
+Evidence. Commit 836add1 is attributed to Andreea Lazu. The original role split cannot establish individual contributions. Antigravity assistance was reported with the prompt “make project 16”.
+
+Next action. Remove generator-specific logic and separate development from evaluation.
+
+## 02    22 December 2026   /   Engineering revision
+
+Automated work by OpenAI Codex. Removed seven invented provider names and phrase exceptions. Added domain and header rules. Changed popup rendering, database closure, static-file checks and IMAP copy handling. The original eight tests passed. The expanded suite checks failed copies, scoped deletion and assistant-token masking.
+
+Evidence. Local revision commits 0896d10 and 2d883bf. The dashboard review action changes a local record. A live mailbox was not connected.
+
+Next action. Evaluate the new rules against external archives.
+
+## 03    22 December 2026   /   Model and external test
+
+Automated work by OpenAI Codex. Trained 36 development examples in 12 CPU batches and exported a 986,048,000-byte Q4_K_M file. The base run stopped at message 219 and resumed from 218 saved decisions. Both model runs finished 300/300. TF-IDF scored 92.7% F1. Adapted Qwen plus entropy scored 54.5%. The language check used 24 matched sources and revealed a repetitive Russian translation.
+
+Evidence. pilot/training_meta.json, benchmarks/runs, predictions.csv and results.json. No participant study or student sign-off is recorded.
+
+Next action. Paula should reproduce one result, inspect errors and record her own findings at the next weekly review. Follow the approved protocol before recruiting volunteers.

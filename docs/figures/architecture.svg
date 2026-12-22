@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="410" viewBox="0 0 960 410">
   <rect width="960" height="410" rx="14" fill="#0b1120"/>
   <rect x="1" y="1" width="958" height="408" rx="13" fill="none" stroke="#1e293b" stroke-width="1.5"/>
-  <text x="36" y="34" fill="#f8fafc" font-size="18" font-weight="700" font-family="Inter,Arial,sans-serif">PhishGuard Local — Air-Gapped System Architecture</text>
-  <text x="36" y="54" fill="#94a3b8" font-size="13" font-family="Inter,Arial,sans-serif">100% on-premise processing: zero confidential emails leave the school/SME LAN</text>
+  <text x="36" y="34" fill="#f8fafc" font-size="18" font-weight="700" font-family="Inter,Arial,sans-serif">PhishGuard Local — Local processing architecture</text>
+  <text x="36" y="54" fill="#94a3b8" font-size="13" font-family="Inter,Arial,sans-serif">The local app scores messages on the host. IMAP and webmail still use their own mail servers.</text>
 
   <!-- Privacy Zone Border -->
   <rect x="28" y="76" width="904" height="270" rx="14" fill="#0f172a" stroke="#10b981" stroke-width="1.8" stroke-dasharray="7 5"/>
   <rect x="44" y="64" width="290" height="24" rx="12" fill="#064e3b" stroke="#10b981" stroke-width="1"/>
-  <text x="189" y="80" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="Inter,Arial,sans-serif">LOCAL TRUST BOUNDARY (NO INTERNET)</text>
+  <text x="189" y="80" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="700" font-family="Inter,Arial,sans-serif">LOCAL SCORING AND REVIEW</text>
 
   <!-- Boxes -->
   <g font-family="Inter,Arial,sans-serif">
@@ -35,12 +35,12 @@
     <rect x="526" y="114" width="196" height="106" rx="10" fill="#1e293b" stroke="#10b981" stroke-width="1.8"/>
     <text x="624" y="140" text-anchor="middle" fill="#6ee7b7" font-size="13" font-weight="700">Hybrid Decision Core</text>
     <text x="624" y="162" text-anchor="middle" fill="#e2e8f0" font-size="11">TF-IDF + LogReg (RO/RU/EN)</text>
-    <text x="624" y="181" text-anchor="middle" fill="#e2e8f0" font-size="11">Negation-Aware Semantics</text>
+    <text x="624" y="181" text-anchor="middle" fill="#e2e8f0" font-size="11">General trilingual cues</text>
     <text x="624" y="202" text-anchor="middle" fill="#94a3b8" font-size="10">Risk 0–100 + Evidence Cards</text>
 
     <!-- Optional Ollama SLM -->
     <rect x="526" y="236" width="196" height="58" rx="10" fill="#172554" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="4 3"/>
-    <text x="624" y="260" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="700">Optional Local SLM Hook</text>
+    <text x="624" y="260" text-anchor="middle" fill="#7dd3fc" font-size="12" font-weight="700">Optional Qwen2.5 1.5B</text>
     <text x="624" y="278" text-anchor="middle" fill="#bae6fd" font-size="10">Ollama QLoRA 1B–3B (Q4_K_M)</text>
 
     <!-- Outputs -->
@@ -51,7 +51,7 @@
 
     <rect x="768" y="204" width="142" height="74" rx="10" fill="#1e293b" stroke="#ec4899" stroke-width="1.5"/>
     <text x="839" y="230" text-anchor="middle" fill="#f9a8d4" font-size="12" font-weight="700">SQLite Audit Log</text>
-    <text x="839" y="248" text-anchor="middle" fill="#94a3b8" font-size="10">Anonymized Telemetry</text>
+    <text x="839" y="248" text-anchor="middle" fill="#94a3b8" font-size="10">Masked subject preview</text>
     <text x="839" y="262" text-anchor="middle" fill="#94a3b8" font-size="10">Human Feedback Loop</text>
   </g>
 
@@ -71,6 +71,6 @@
   <!-- Blocked cloud indicator -->
   <rect x="28" y="360" width="904" height="32" rx="8" fill="#1f1218" stroke="#ef4444" stroke-width="1"/>
   <text x="480" y="381" text-anchor="middle" fill="#fca5a5" font-size="12" font-weight="600" font-family="Inter,Arial,sans-serif">
-    ✖ External Cloud AI APIs Blocked  ·  GDPR &amp; Moldovan Law No. 133/2011 Data Minimization Compliant
+    Review before acting. A flag is evidence for investigation, not a confirmed diagnosis.
   </text>
 </svg>

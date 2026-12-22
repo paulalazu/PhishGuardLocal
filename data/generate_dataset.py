@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Generate a realistic, balanced, trilingual (RO / RU / EN) email dataset for
-PhishGuard Local benchmarking and optional QLoRA SLM fine-tuning.
+PhishGuard Local development and optional QLoRA SLM fine-tuning.
 
 Contains 180 emails (60 RO, 60 RU, 60 EN; 50% phishing / 50% legitimate ham),
 including:
@@ -10,17 +10,23 @@ including:
   - Hard negatives: legitimate IT/bank/school/tax notices mentioning passwords,
     invoices, deadlines, or links so lexical filters cannot cheat easily.
 
-Note: All sender domains and names are synthetic for safe educational research.
+Note: Synthetic scenarios may mention real domains. Do not follow example URLs.
 License: CC BY 4.0 (Synthetic Research Corpus - PhishGuard Local Team).
 """
 
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
 DATA_DIR = Path(__file__).resolve().parent
+
+
+if __package__ in {None, ""}:
+    sys.path.insert(0, str(DATA_DIR.parent))
+from backend.slm import training_row
 
 
 def _rec(
@@ -632,45 +638,9 @@ def main() -> None:
 
     # Also export instruction-tuning JSONL for QLoRA fine-tuning of a 1B-3B SLM
     qlora_path = DATA_DIR / "phishguard_qlora_train.jsonl"
-    system_prompt = (
-        "You are PhishGuard Local, an offline cybersecurity classifier for Moldovan schools and SMEs. "
-        "Analyze the email in Romanian, Russian, or English strictly locally. Respond with JSON containing "
-        "verdict (PHISHING or SAFE), risk_score (0-100), and concise reasons."
-    )
     with qlora_path.open("w", encoding="utf-8") as f:
         for row in dataset:
-            verdict = "PHISHING" if row["label"] == 1 else "SAFE"
-            risk = 88 if row["label"] == 1 else 10
-            user_msg = (
-                f"From: {row['sender']}\n"
-                f"Reply-To: {row['reply_to']}\n"
-                f"SPF: {row['headers']['spf']} | DMARC: {row['headers']['dmarc']}\n"
-                f"Attachments: {', '.join(row['headers']['attachments']) or 'None'}\n"
-                f"Subject: {row['subject']}\n"
-                f"Body: {row['body']}"
-            )
-            assistant_msg = json.dumps(
-                {
-                    "verdict": verdict,
-                    "risk_score": risk,
-                    "category": row["category"],
-                    "language": row["language"],
-                },
-                ensure_ascii=False,
-            )
-            f.write(
-                json.dumps(
-                    {
-                        "messages": [
-                            {"role": "system", "content": system_prompt},
-                            {"role": "user", "content": user_msg},
-                            {"role": "assistant", "content": assistant_msg},
-                        ]
-                    },
-                    ensure_ascii=False,
-                )
-                + "\n"
-            )
+            f.write(json.dumps(training_row(row), ensure_ascii=False) + "\n")
 
     total = len(dataset)
     phish_n = sum(r["label"] for r in dataset)

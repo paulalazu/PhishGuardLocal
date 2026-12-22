@@ -1,43 +1,22 @@
-# Economic Benefit & ROI Analysis (MoldSEF 30-Point Block)
+# Three-year deployment cost
 
-**Target Market:** Moldovan public schools (typically 30–60 staff accounts), NGOs, and regional SMEs (50–250 seats) operating under tight IT budgets and strict personal data protection rules.
+The comparison asks how much budget a small school would need to evaluate a local alternative. The prototype lacks managed incident response, attachment sandboxing, reputation feeds and a service commitment. The cash difference only applies if a separate purchase could actually be avoided. No avoided fraud, downtime or security incident enters the calculation.
 
-## 1. Unit Cost Breakdown (PhishGuard Local — On-Premise)
+## Price evidence recorded 22 December 2026
 
-| Component | One-Time CapEx (EUR) | Annual OpEx (EUR/yr) | Notes |
-| :--- | :---: | :---: | :--- |
-| Compact Mini-PC / Edge Node (or reused lab PC) | €280 | — | Low-power x86/ARM machine (16 GB RAM for optional Q4_K_M SLM). **€0** if reusing existing school server. |
-| Software & Open-Source Stack | €0 | €0 | Python 3, SQLite, IMAP/MV3 extension, optional Ollama + Qwen2.5-1.5B (Apache 2.0). |
-| One-Time Setup & Staff Orientation | €120 | — | Initial IMAP configuration, quarantine policy, 1-hour training using built-in quiz. |
-| Electricity (~15 W × 24/7 × 365 = ~131 kWh/yr) | — | ~€35 | Conservative estimate including UPS overhead in Republic of Moldova. |
-| **Total First Year** | **€400** | **€35** | **€435 Year 1**; **€35/year ongoing**; **€505 3-year TCO**. |
+- [Microsoft Ireland, Defender for Office 365](https://www.microsoft.com/en-ie/security/business/siem-and-xdr/microsoft-defender-office-365?market=ie). Plan 1 lists €1.73 per user per month on annual billing, excluding VAT. Plan 2 lists €4.30. These are public Irish reference prices. Moldovan school eligibility, an existing Microsoft bundle or a negotiated discount could change the incremental price.
+- [ANRE regulated supply table](https://anre.md/energie-electrica-3-290) and [25 November 2026 supply decisions](https://anre.md/index.php/anre-a-aprobat-ajustarea-preturilor-reglementate-pentru-furnizarea-energiei-electrice-3-1454). Low-voltage universal service is 4.58 MDL/kWh for Premier Energy and 4.99 for FEE Nord, excluding VAT. Check the connection and contract on the school's actual bill. The model uses the first tariff.
 
-## 2. Commercial Alternative Comparison (Per-Seat Cloud Subscriptions)
+## Assumptions and arithmetic
 
-Commercial email-security add-ons typically price **€2.00–€6.00+ per user per month** depending on tier and vendor (reference categories: Microsoft Defender for Office 365 Plan 1/2, Cloudflare Area 1, Proofpoint Essentials, Mimecast). Using a conservative mid-range benchmark of **€3.50 / seat / month** (€42 / seat / year):
+One device costs an assumed €280. Setup and orientation cost an assumed €120. Continuous average draw of 15 W gives 0.015 × 8,760 = 131.4 kWh/year. At 4.58 MDL/kWh that is 601.812 MDL/year. A planning rate of 20 MDL per euro gives €30.09/year after rounding. Neither the exchange rate nor the power draw was measured. At the northern tariff the same load would cost €32.78/year. Taxes, renewal, review labor, model development and ongoing maintenance are excluded.
 
-| Organization Profile | Seats | Cloud 1-Yr Cost | Cloud 3-Yr Cost | PhishGuard 3-Yr TCO | 3-Yr Direct Savings | Cost Reduction % | Payback | ROI (3-Yr) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Small School (Reference)** | **40** | **€1,680** | **€5,040** | **€505** | **€4,535** | **90.0%** | **2.9 mo** | **898%** |
-| Medium SME | 100 | €4,200 | €12,600 | €505 | €12,095 | 96.0% | 1.2 mo | 2,395% |
-| District / Multi-School Hub | 250 | €10,500 | €31,500 | €505 | €30,995 | 98.4% | 0.5 mo | 6,138% |
+| Seats | Plan 1 over 36 months | Local cost | Difference | Reduction | Simple payback |
+|---:|---:|---:|---:|---:|---:|
+| 40 | €2,491.20 | €490.27 | €2,000.93 | 80.3% | 6.0 months |
+| 100 | €6,228.00 | €490.27 | €5,737.73 | 92.1% | 2.3 months |
+| 250 | €15,570.00 | €490.27 | €15,079.73 | 96.9% | 0.9 months |
 
-> **Formula Verification (40 seats, 3 years):**
-> - $\text{Cloud}_{3\text{yr}} = 40 \times 3.50 \times 12 \times 3 = €5{,}040$
-> - $\text{Local}_{3\text{yr}} = (€280 + €120) + (€35 \times 3) = €505$
-> - $\text{Direct Savings} = €5{,}040 - €505 = €4{,}535$ (**90.0%**)
-> - $\text{ROI}_{3\text{yr}} = \frac{4{,}535}{505} \times 100\% = 898.0\%$
-> - $\text{Monthly Net Savings} = €140.00 - €2.92 = €137.08$ → $\text{Payback} = \frac{400}{137.08} = 2.9\text{ months}$
+For 40 seats the comparator costs 40 × 36 × €1.73. Local cost is €400 + 3 × €30.09 or €0.34 per seat-month. The reduction divides the difference by the comparator. The dashboard's simple ROI divides it by local cost (408.1%). Payback divides €400 by €69.20 minus €30.09/12 per month. In this scenario, extra review and maintenance above €55.58 a month would erase the difference. At €20/hour this is about 2.8 staff hours monthly. If the commercial service is already included at zero incremental cost, buying this hardware adds cost.
 
-*(Note: Verify exact live vendor quotes before final MoldSEF printing and keep screenshots/URLs in your Research Plan folder!)*
-
-## 3. Indirect Risk-Avoidance Value
-
-Beyond direct software licensing savings, catching a single ransomware lure, credential theft, or fraudulent vendor IBAN change prevents:
-- IT recovery & system rebuild downtime (typically 1–3 working days for a school or SME).
-- Potential unauthorized bank transfers or data-breach regulatory notification expenses.
-- Reputational damage and loss of trust from parents/students/clients.
-
-## 4. Scalability Advantage
-
-Unlike cloud SaaS licensing (which scales **linearly** with headcount), PhishGuard Local scales at **near-zero marginal cost per additional inbox** on the same on-premise LAN node (measured CPU latency: **1.32 ms mean / 2.35 ms p95** -> >400 emails/sec single-core throughput before optional SLM escalation).
+The 100- and 250-seat rows assume the same device can handle the load. Queue throughput, peak demand and energy under continuous SLM traffic remain unmeasured. No school deployment or realized savings are claimed.
