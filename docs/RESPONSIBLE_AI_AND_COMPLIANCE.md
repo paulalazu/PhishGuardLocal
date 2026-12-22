@@ -1,35 +1,28 @@
-# Responsible AI, Privacy & Compliance Card
+# Authorship, AI assistance and evidence
 
-## 1. Local Processing & Privacy Guarantee (GDPR & Moldovan Law No. 133/2011)
+Paula Lazu, Grade 12, Orizont Lyceum, is the sole student. Solo participation was reported as approved by the teacher. The role covers engineering, research, interface, evaluation and presentation. The scope of a role does not establish who produced a particular file.
 
-- **Zero External Network Calls:** The core API server binds strictly to loopback (`127.0.0.1:8765`). No email text, metadata, URL, or user identifier is transmitted to OpenAI, Anthropic, Google, or any cloud service.
-- **Browser Extension Least Privilege:** `browser_extension/manifest.json` restricts `host_permissions` exclusively to `http://127.0.0.1:8765/*` and `http://localhost:8765/*`.
-- **PII Redaction before Storage:** `anonymize_text()` masks email addresses (`a***@domain`), payment card sequences (`[CARD_REDACTED]`), and phone numbers (`[PHONE_REDACTED]`) before saving preview telemetry into `data/phishguard.db`.
-- **No Hardcoded Credentials:** `backend/imap_gateway.py` reads credentials strictly from environment variables (`PHISHGUARD_IMAP_USER`, `PHISHGUARD_IMAP_PASS`).
+## Provenance
 
-## 2. Human-in-the-Loop Validation
+The first public commit, 836add1, is attributed to Andreea Lazu. That Git attribution is preserved. The initial logbook describes two roles without reliable individual attribution. There is no second student credited in this revision. The revision commits identify the automated contributor. A push under Paula's login records the publishing account and does not transfer authorship of earlier work.
 
-- Automated verdicts **never silently delete** user mail.
-- High-risk items (`risk_score ≥ 50`) are placed in the **Quarantine Queue** (`status = 'quarantined'`) awaiting explicit administrator/user action (`Release Safe` or `Confirm Threat`), with decisions recorded back into SQLite for continuous auditability.
-- Ambiguous messages (`30–49`) trigger `WARN_USER` rather than hard blocking, reducing operational disruption.
+| Tool | User input or exact runtime prompt location | Contribution |
+|---|---|---|
+| Google Antigravity | “make project 16” | Initial development assistance reported by the user. The precise model and file-by-file breakdown were not supplied. |
+| OpenAI ChatGPT / Codex | “implement the teacher's feedback below and tell me how to push the changes on this github repository” followed by the repository link, account instructions and the teacher's full Submission #1 evaluation | Implemented this revision, designed and executed the archive evaluation, trained and quantized the pilot, ran automated checks and prepared the documents, charts and Git instructions. The student guide was provided as context. |
+| Qwen2.5 1.5B Instruct via Ollama | Exact system message, user-field formatting and output constraints in backend/slm.py. All 180 development conversations are in data/phishguard_qlora_train.jsonl. Test prompts can be reconstructed locally using benchmarks/prepare.py. | Base and adapted classification, with a categorical reason. No human-written confidence scores are inferred. |
+| Helsinki-NLP OPUS-MT en-ro and en-ru | Subject and body fragments from the matched archive subset, with URLs and addresses separated. No instruction prompt. Revisions and decoding settings in benchmarks/languages.py. | Machine translations used only for a sensitivity analysis. |
 
-## 3. Model & Dataset Provenance / Citations
+The original teacher feedback and account-specific chat are kept out of the public source tree. Supply the original conversation privately if the teacher needs the full wording. No further AI prompt history was provided.
 
-| Asset | Source / License | Usage & Notes |
-| :--- | :--- | :--- |
-| `data/phishguard_dataset.jsonl` | Team-authored synthetic corpus (**CC BY 4.0**) | 180 trilingual emails (60 RO / 60 RU / 60 EN) using synthetic placeholder domains. No real personal emails or leaked data included. |
-| `HeuristicBaselineDetector` | Original implementation (MIT) | 12 multilingual SpamAssassin-inspired regex rules. |
-| `MultilingualTFIDFDetector` | Original pure-Python math (MIT) | Word unigram/bigram TF-IDF + L2 Logistic Regression (no external ML weights). |
-| `PhishGuardHybridDetector` | Original implementation (MIT) | Combines Shannon entropy, Levenshtein brand spoof, header alignment, negation-aware semantics, and TF-IDF. |
-| Optional QLoRA base model | `Qwen/Qwen2.5-1.5B-Instruct` (**Apache 2.0**) | Configured in `backend/train_qlora.py`; not bundled or benchmarked in this offline environment. |
+## Verification responsibilities
 
-## 4. Documented Prompts
+Automated tests, experiment exports and file checks are documented in the logbook. Human verification by Paula has not been certified. Before submission, replay a scan and a review, verify an apparent false positive and a miss locally, recompute one confusion matrix and one cost row, check the source links, compare both translations with the English text and explain the assistant-only loss mask. Record actual checks, findings, corrections and commit IDs in the dated log. Do not sign off on work that has not been reviewed.
 
-**System Prompt (QLoRA / Ollama local SLM):**
-> *"You are PhishGuard Local, an offline cybersecurity classifier for Moldovan schools and SMEs. Analyze emails in Romanian, Russian, or English strictly locally. Respond ONLY with valid JSON: `{"verdict": "PHISHING" | "SAFE", "risk_score": 0-100, "reason": "concise explanation"}`"*
+## Data and licensing
 
-## 5. Scientific Honesty & Limitations
-
-1. **No Fabricated SLM Metrics:** Because no Ollama daemon or CUDA GPU was installed in the build environment, `benchmarks/results.json` explicitly reports `executed_in_this_environment: false` for the QLoRA 1B–3B SLM while providing turnkey scripts (`backend/train_qlora.py`, `backend/eval_ollama.py`) to run it later.
-2. **Header Shortcut Neutralization:** Benchmarks neutralize SPF/DMARC to `pass` to prevent overly optimistic synthetic accuracy and rigorously test compromised-account phishing.
-3. **Synthetic Corpus Limitation:** Real-world validation on anonymized institutional mail logs is required before production deployment (planned Logbook Entry #2–#3).
+- The original project declares MIT for code and CC BY 4.0 for its synthetic data. The synthetic corpus uses brand names and URLs. Treat examples as inert text.
+- [José Nazario's phishing corpus](https://monkey.org/~jose/phishing/README.txt), phishing-2017, is CC BY 4.0. Sampling, text extraction, shortening, deduplication and translation modify the source. [Apache SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/readme.html), 20030228_easy_ham, is used for research. Original senders retain rights to messages. No right to redistribute their text is assumed. No source messages or translated text are committed.
+- [Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct), [OPUS-MT en-ro](https://huggingface.co/Helsinki-NLP/opus-mt-en-ro) and [OPUS-MT en-ru](https://huggingface.co/Helsinki-NLP/opus-mt-en-ru) carry Apache 2.0 licenses. The adapter and delta modify Qwen. See pilot/LICENSE and pilot/NOTICE.txt. Research dependencies retain their own licenses.
+- The scanner uses loopback. IMAP and webmail use their own servers. Use a local model with cloud disabled. Initial software and public dataset acquisition require internet access. Never use a personal mailbox for a public demonstration.
+- The SQLite log retains sender domains, a partially masked subject, decisions and reason codes. Free text may still identify people. The browser popup disables persistence. Use synthetic data and delete private research files under the school's retention policy. Keep the database, mail archives, credentials and participant records outside Git. No legal compliance certification or production security claim is made.
