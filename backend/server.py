@@ -53,9 +53,9 @@ def calculate_roi(params: dict[str, Any]) -> dict[str, Any]:
     """
     seats = max(1, int(params.get("seats", 40)))
     years = max(1, min(10, int(params.get("years", 3))))
-    cloud_price_per_seat_mo = float(params.get("cloud_price_eur_mo", 3.5))  # Typical gateway add-on
+    cloud_price_per_seat_mo = float(params.get("cloud_price_eur_mo", 1.73))  # Plan 1, annual Irish list
     local_hardware_eur = float(params.get("local_hardware_eur", 280.0))     # Mini-PC / reused server
-    local_power_eur_yr = float(params.get("local_power_eur_yr", 35.0))      # ~15W 24/7 in Moldova
+    local_power_eur_yr = float(params.get("local_power_eur_yr", 30.09))      # ~15W 24/7 in Moldova
     setup_labor_eur = float(params.get("setup_labor_eur", 120.0))           # One-time deployment
 
     annual_cloud_cost = seats * cloud_price_per_seat_mo * 12.0
@@ -70,8 +70,8 @@ def calculate_roi(params: dict[str, Any]) -> dict[str, Any]:
     monthly_savings = annual_cloud_cost / 12.0 - local_power_eur_yr / 12.0
     payback_months = (local_capex / monthly_savings) if monthly_savings > 0 else 0.0
 
-    # Conservative risk-avoidance estimate (annualized prevented downtime/incident)
-    breach_risk_avoided_yr = float(params.get("annual_incident_avoided_eur", 1800.0))
+    # Only count incident savings if explicitly supplied.
+    breach_risk_avoided_yr = float(params.get("annual_incident_avoided_eur", 0.0))
 
     return {
         "inputs": {
@@ -91,7 +91,7 @@ def calculate_roi(params: dict[str, Any]) -> dict[str, Any]:
         "direct_savings_eur": round(savings_eur, 2),
         "direct_savings_pct": round(savings_pct, 1),
         "roi_pct": round(roi_pct, 1),
-        "payback_months": round(payback_months, 1),
+        "payback_months": round(payback_months, 1) if payback_months is not None else None,
         "combined_savings_with_risk_eur": round(savings_eur + breach_risk_avoided_yr * years, 2),
         "year_by_year": [
             {
@@ -149,19 +149,6 @@ class PhishGuardApp:
             self.tfidf.fit(self.dataset)
         self.hybrid = PhishGuardHybridDetector(tfidf_model=self.tfidf)
         self.training_scenarios = _build_training_scenarios(self.dataset)
-        self._seed_demo_if_empty()
-
-    def _seed_demo_if_empty(self) -> None:
-        if self.store.get_stats()["total_scans"] > 0 or not self.dataset:
-            return
-        # Seed a few representative realistic scans so the dashboard looks alive immediately
-        demo_ids = ["RO-P02", "RO-H02", "RU-P05", "EN-P03", "EN-H03", "RO-P07"]
-        by_id = {r["id"]: r for r in self.dataset}
-        for eid in demo_ids:
-            row = by_id.get(eid)
-            if row:
-                res = self.hybrid.predict(row, use_ollama=False)
-                self.store.record_scan(res, anonymize_text(row["subject"]))
 
     def scan_email(self, payload: dict[str, Any]) -> dict[str, Any]:
         email = {
@@ -208,17 +195,17 @@ def make_handler(app: PhishGuardApp):
             # Keep logs concise & privacy-clean (never print email contents)
             return
 
-        def _set_cors(self) -> None:
+        def _allowed(self) -> bool:
+            host = self.headers.get("Host", "")
             origin = self.headers.get("Origin", "")
-            if (
-                origin.startswith("http://127.0.0.1")
-                or origin.startswith("http://localhost")
-                or origin.startswith("chrome-extension://")
-                or origin.startswith("moz-extension://")
-            ):
-                self.send_header("Access-Control-Allow-Origin", origin)
-            else:
-                self.send_header("Access-Control-Allow-Origin", "http://127.0.0.1:8765")
+            return host in {"127.0.0.1:8765", "localhost:8765"} and (
+                not origin or origin in {"http://127.0.0.1:8765", "http://localhost:8765"}
+                or bool(re.fullmatch(r"chrome-extension://[a-p]{32}", origin)))
+
+        def _set_cors(self) -> None:
+            if self._allowed() and self.headers.get("Origin"):
+                self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
+                self.send_header("Vary", "Origin")
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
 
@@ -260,11 +247,17 @@ def make_handler(app: PhishGuardApp):
             self.wfile.write(content)
 
         def do_OPTIONS(self) -> None:
+            if not self._allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Invalid origin or host"})
+                return
             self.send_response(HTTPStatus.NO_CONTENT)
             self._set_cors()
             self.end_headers()
 
         def do_GET(self) -> None:
+            if not self._allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Invalid origin or host"})
+                return
             parsed = urlparse(self.path)
             path = parsed.path
             qs = parse_qs(parsed.query)
@@ -333,26 +326,33 @@ def make_handler(app: PhishGuardApp):
             if path.startswith("/figures/"):
                 rel = path.removeprefix("/figures/")
                 target = (DOCS_FIGURES_DIR / rel).resolve()
-                if str(target).startswith(str(DOCS_FIGURES_DIR.resolve())):
+                if target.is_relative_to(DOCS_FIGURES_DIR.resolve()):
                     self._serve_file(target)
                     return
 
             # Static frontend files
             if path in {"/", "/index.html"}:
-                self._serve_file(FRONTEND_DIR / "index.html")
-                return
+                path = "/index.html"
             rel = path.lstrip("/")
             target = (FRONTEND_DIR / rel).resolve()
-            if str(target).startswith(str(FRONTEND_DIR.resolve())) and target.is_file():
+            if target.is_relative_to(FRONTEND_DIR.resolve()) and target.is_file():
                 self._serve_file(target)
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
 
         def do_POST(self) -> None:
+            if not self._allowed():
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": "Invalid origin or host"})
+                return
             path = urlparse(self.path).path
             try:
                 payload = self._read_json()
+                if not isinstance(payload, dict) or self.headers.get_content_type() != "application/json":
+                    raise ValueError()
+                headers = payload.get("headers") or {}
+                if not isinstance(headers, dict) or not isinstance(headers.get("attachments", payload.get("attachments", [])), list):
+                    raise ValueError()
             except ValueError:
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON payload"})
                 return

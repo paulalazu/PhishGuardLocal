@@ -98,7 +98,8 @@ class LocalAuditStore:
                     result.get("recommended_action", "ALLOW"),
                     result.get("engine_mode", "hybrid_local_edge"),
                     float(result.get("latency_ms", 0.0)),
-                    json.dumps(result.get("reasons", []), ensure_ascii=False),
+                    json.dumps([{"code": r["code"], "severity": r["severity"], "delta": r["delta"]}
+                                for r in result.get("reasons", [])], ensure_ascii=False),
                     max_entropy,
                     status,
                 ),
@@ -161,7 +162,7 @@ class LocalAuditStore:
         correct_choice: str,
     ) -> dict[str, Any]:
         is_correct = 1 if user_choice.upper() == correct_choice.upper() else 0
-        with self._lock, self._connect() as conn:
+        with self._lock, closing(self._connect()) as conn, conn:
             conn.execute(
                 """
                 INSERT INTO training_attempts (
